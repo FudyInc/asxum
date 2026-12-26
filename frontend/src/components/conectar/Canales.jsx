@@ -206,7 +206,7 @@ export function CanalesMeta({ client, meta, instagram, bloqueado, onCambio }) {
             {d.formularios.map((x) => (
               <label key={x.id} className="flex items-start gap-2 text-sm text-zinc-700">
                 <input type="checkbox" className="mt-1 accent-[var(--color-gold)]" checked={d.elegidos.includes(x.id)} onChange={() => marcar(x.id)} />
-                <span className="min-w-0">{x.nombre}<span className="block text-xs text-zinc-500">{x.instagram ? '@' + x.instagram : x.pagina}{x.activo ? '' : ' · inactivo'}</span></span>
+                <span className="min-w-0">{x.nombre}<span className="block text-xs text-zinc-500">{x.pagina}{x.activo ? '' : ' · inactivo'}</span></span>
               </label>
             ))}
           </fieldset>
