@@ -32,6 +32,7 @@ export default function AccesoCliente({ client, onAbrirConexiones, onClose }) {
           <div className="space-y-6">
             <Accesos client={client} usuarios={data.usuarios} onCambio={refrescar} />
             {data.saldo.prepago && <Saldo client={client} saldo={data.saldo} cobertura={data.cobertura} onCambio={refrescar} />}
+            <AnunciosMeta client={client} meta={data.meta} onCambio={refrescar} />
             <Button variant="soft" onClick={onAbrirConexiones}><Plug size={14} /> Ver sus conexiones</Button>
           </div>
         )}
@@ -84,6 +85,37 @@ function Accesos({ client, usuarios, onCambio }) {
       )}
       {quitando && <p className="text-xs text-zinc-500">Solo cierra su entrada al panel: el agente sigue contestando mientras tenga saldo.</p>}
       {crear.isError && <p role="alert" className="text-sm text-rose-600">{crear.error.message}</p>}
+    </div>
+  )
+}
+
+/* El negocio comparte su cuenta con ASXUM en Meta y aquí basta su número. */
+function AnunciosMeta({ client, meta, onCambio }) {
+  const [cuenta, setCuenta] = useState('')
+  const conectar = useMutation({
+    mutationFn: () => api.compartirMeta(client, cuenta),
+    onSuccess: () => { setCuenta(''); onCambio(); toast.success('Anuncios conectados') },
+  })
+  const quitar = useMutation({ mutationFn: () => api.conectarMetaQuitar(client), onSuccess: () => { conectar.reset(); onCambio() }, onError: (e) => toast.error(e.message) })
+  return (
+    <div className="space-y-3 border-t border-zinc-200 pt-5">
+      <SectionTitle className="text-sm">Anuncios de Meta</SectionTitle>
+      {meta.compartida ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-zinc-600">
+          <span className="min-w-0 break-words">Conectada: <b>{meta.cuenta_nombre || meta.cuenta}</b></span>
+          <Button variant="ghost" size="sm" onClick={() => quitar.mutate()} disabled={quitar.isPending}><X size={13} /> Quitar</Button>
+        </div>
+      ) : meta.autorizado ? <p className="text-sm text-zinc-600">Este negocio ya conectó su propio Facebook.</p> : (
+        <>
+          <p className="text-xs text-zinc-500">Primero pide acceso a la cuenta en Meta y espera que el negocio lo apruebe. Después pega aquí su número.</p>
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); conectar.mutate() }}>
+            <Input value={cuenta} maxLength={40} onChange={(e) => setCuenta(e.target.value)} aria-label="Número de la cuenta publicitaria" placeholder="Número de la cuenta" inputMode="numeric" autoComplete="off" className="min-w-0 flex-1" />
+            <Button type="submit" variant="accent" disabled={!cuenta.trim() || conectar.isPending}>{conectar.isPending ? 'Comprobando…' : 'Conectar'}</Button>
+          </form>
+        </>
+      )}
+      {conectar.data?.aviso && <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{conectar.data.aviso}</p>}
+      {conectar.isError && <p role="alert" className="text-sm text-rose-600">{conectar.error.message}</p>}
     </div>
   )
 }

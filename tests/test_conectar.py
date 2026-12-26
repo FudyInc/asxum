@@ -453,6 +453,66 @@ class MetaTest(Base):
         self.assertFalse(client_token("amigo"))
         self.assertNotIn("ad_account", self.memoria().get_client_meta("amigo"))
 
+    def test_cuenta_compartida_por_numero_sin_mostrar_las_ajenas(self):
+        cuentas = [{"id": "act_111", "name": "Losetas de otro", "currency": "CLP", "status": 1},
+                   {"id": "act_333", "name": "Anuncios amigo", "currency": "CLP", "status": 1}]
+        m = self.memoria()
+        m.set_client_meta("otro", {"ad_account": "act_111"})
+        m.save()
+        url = "/api/accesos/meta?client=amigo"
+        with mock.patch("zero.metaads.list_ad_accounts", return_value=cuentas), \
+             mock.patch("zero.metaads.MetaAds.daily_spend", return_value=[]):
+            self.assertEqual(self.http.post(url, json={"cuenta": "333"}, headers=self.admin).status_code, 409)
+            os.environ["META_ADS_TOKEN"] = "tok-agencia"
+            self.assertEqual(self.http.post(url, json={"cuenta": "333"}, headers=self.h).status_code, 403)
+            for cuenta, espera in (("hola", 400), ("999", 409), ("111", 409)):
+                r = self.http.post(url, json={"cuenta": cuenta}, headers=self.admin)
+                self.assertEqual(r.status_code, espera, cuenta)
+                self.assertFalse(client_token("amigo"))
+            self.assertEqual(self.http.post("/api/accesos/meta?client=losetaschile", json={"cuenta": "333"},
+                                            headers=self.admin).status_code, 409)
+            r = self.http.post(url, json={"cuenta": " act_333 "}, headers=self.admin)
+            self.assertEqual((r.status_code, r.json()["aviso"]), (200, None), r.text)
+            for ruta in ("/api/conectar", "/api/conectar/meta/opciones"):
+                r = self.http.get(f"{ruta}?client=amigo", headers=self.h)
+                self.assertIn("Anuncios amigo", r.text)
+                for ajeno in ("Losetas", "act_111", "tok-agencia"):
+                    self.assertNotIn(ajeno, r.text)
+            r = self.http.get("/api/metaads/accounts?client=amigo", headers=self.admin)
+            self.assertEqual([c["id"] for c in r.json()["accounts"]], ["act_333"])
+            r = self.http.post("/api/conectar/meta/elegir?client=amigo", json={"cuenta": "act_111"}, headers=self.h)
+            self.assertEqual(r.status_code, 409)
+            self.assertNotIn("otro", r.text.replace("otra", ""))
+            r = self.http.post("/api/marketing?client=amigo", json={"ad_account": "111222"}, headers=self.admin)
+            self.assertEqual(r.status_code, 409)
+            # Otro guardado puede pisar la marca: el acceso de ASXUM sigue sin mostrar cuentas ajenas.
+            m = self.memoria()
+            m.set_client_meta("amigo", {})
+            m.save()
+            r = self.http.get("/api/conectar/meta/opciones?client=amigo", headers=self.h)
+            self.assertEqual((r.json()["cuentas"], r.json()["formularios"]), ([], []))
+            r = self.http.post("/api/conectar/meta/elegir?client=amigo", json={"cuenta": "act_111"}, headers=self.h)
+            self.assertEqual(r.status_code, 409)
+            self.assertEqual(self.http.post(url, json={"cuenta": "333"}, headers=self.admin).status_code, 200)
+        self.http.post("/api/conectar/meta/quitar?client=amigo", headers=self.h)
+        self.assertFalse(client_token("amigo"))
+        self.assertEqual(os.environ["META_ADS_TOKEN"], "tok-agencia")
+        self.assertNotIn("compartida", self.memoria().get_client_meta("amigo"))
+
+    def test_su_propio_facebook_reemplaza_la_cuenta_compartida(self):
+        self.habilitar()
+        set_env(client_token_key("amigo"), "tok-agencia")
+        m = self.memoria()
+        m.set_client_meta("amigo", {"ad_account": "act_333", "compartida": True, "cuenta_nombre": "X"})
+        m.save()
+        with mock.patch.object(meta_oauth, "_pedir_token", return_value={"access_token": "suyo"}):
+            self.assertEqual(self.terminar(self.h, self._estado(self.h)).status_code, 200)
+        self.assertEqual(client_token("amigo"), "suyo")
+        self.assertEqual(self.memoria().get_client_meta("amigo"), {})
+        os.environ["META_ADS_TOKEN"] = "tok-agencia"
+        r = self.http.post("/api/accesos/meta?client=amigo", json={"cuenta": "333"}, headers=self.admin)
+        self.assertEqual((r.status_code, client_token("amigo")), (409, "suyo"))
+
 
 if __name__ == "__main__":
     unittest.main()

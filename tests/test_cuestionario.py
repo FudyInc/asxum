@@ -97,6 +97,15 @@ class TraspasoTest(Derivacion):
             envios["dueno"].assert_not_called()
             self.assertEqual(zero.memory.list_knowledge_gaps("acme"), [])
 
+    def test_que_frases_prometen_un_traspaso(self):
+        for si in ("El equipo te contactará hoy.", "Le aviso al equipo de inmediato.", "Te paso con el encargado.",
+                   "Alguien va a escribirte en un rato.", "Una persona del equipo se comunicará contigo."):
+            self.assertTrue(cuestionario.promete_traspaso(si), si)
+        for no in ("El equipo responde de lunes a viernes.", "Puedes llamar al encargado al +56 9.",
+                   "Te comento que el pasto y el equipo de riego no se venden.",
+                   "Para coordinar el equipo necesito la medida.", None):
+            self.assertFalse(cuestionario.promete_traspaso(no), no)
+
     def test_lo_que_responde_el_negocio_llega_con_su_motivo_y_no_se_ensena(self):
         zero, envios = self.enviar({"reply": "Lamento lo ocurrido.", "intent": "handoff"})
         self.assertIn("pediste responder tú", envios["dueno"].call_args.args[3])

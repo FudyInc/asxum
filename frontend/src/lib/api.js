@@ -301,6 +301,7 @@ export const api = {
   conectarEncender: (c, activo) => req('/api/conectar/encender?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ activo }) }),
   accesos: (c) => req('/api/accesos?client=' + q(c)),
   crearAcceso: (c, usuario, confirmar = false) => req('/api/accesos?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario, confirmar }) }),
+  compartirMeta: (c, cuenta) => req('/api/accesos/meta?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cuenta }) }),
   quitarAcceso: (c, usuario) => req('/api/accesos/quitar?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario }) }),
   cargarSaldo: (c, body) => req('/api/saldo?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   agentsTelemetry: (limit = 40) => req('/api/agents/telemetry?limit=' + limit),

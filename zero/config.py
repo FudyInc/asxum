@@ -954,8 +954,10 @@ CUESTIONARIO_AVISO_DIGITOS_MIN = 10     # con código de país; menos es un núm
 CUESTIONARIO_MOTIVO_PASAR = "Cliente interesado: el agente reunió los datos y te toca seguir"
 # Red de seguridad si el modelo promete el traspaso y olvida la marca (sin tildes, por frase).
 CUESTIONARIO_PROMESA_PATTERN = (
-    r"\b(persona|equipo|encargad[oa]|ejecutiv[oa]|alguien)\b.{0,50}\b(contact|confirm|llam|escrib|respond|coordin|comunic)\w*"
-    r"|\b(contact|confirm|llam|escrib|respond|coordin|comunic|avis|pas)\w*\b.{0,50}"
+    r"\b(persona|equipo|encargad[oa]|ejecutiv[oa]|alguien)\b.{0,40}"
+    r"(\b(te|le|les|se)\b.{0,25}\b(contact|confirm|llam|coordin|comuni[cq]|escrib|respond)"
+    r"(ar|er|ir|e|ue|a)\w*|\b(contactar|confirmar|llamar|escribir|responder)(te|le|se)\w*)"
+    r"|\b(avis|pas|deriv|comuni[cq])(o|e|ue|are|amos|aremos)\b.{0,40}"
     r"\b(una persona|al equipo|el equipo|del equipo|encargad[oa]|ejecutiv[oa])\b")
 CUESTIONARIO_MOTIVO_DERIVAR = "Es un tema que pediste responder tú, o el agente no pudo resolverlo"
 CUESTIONARIO_AGENTE = (
