@@ -10,6 +10,7 @@ import { useClientLabel } from '../lib/clientLabels'
 import { rise, surface } from '../lib/motion'
 import { useApp } from '../App'
 import AgentTester from '../components/AgentTester'
+import CuestionarioAgente from '../components/onboarding/CuestionarioAgente'
 import EntradaUnica from '../components/onboarding/EntradaUnica'
 import CambiarContrasena from '../components/conectar/CambiarContrasena'
 import { CanalCorreo, CanalesMeta, CanalWhatsapp } from '../components/conectar/Canales'
@@ -63,7 +64,11 @@ export default function Conectar() {
             <EntradaUnica key={client} client={client} onApplied={refrescar} />
           </section>
           <section className="workspace-section">
-            <WorkspaceSectionHeading eyebrow="Paso 3" title="Pruébalo y enciéndelo" description="Escríbele como si fueras un cliente antes de dejarlo atender." />
+            <WorkspaceSectionHeading eyebrow="Paso 3" title="Dale su personalidad" description="Unas pocas preguntas para que atienda como lo harías tú." />
+            <CuestionarioAgente client={client} onGuardado={refrescar} />
+          </section>
+          <section className="workspace-section">
+            <WorkspaceSectionHeading eyebrow="Paso 4" title="Pruébalo y enciéndelo" description="Escríbele como si fueras un cliente antes de dejarlo atender." />
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
               {saldo.prepago && saldo.disponibles === 0
                 ? <Card className="p-6"><SectionTitle>Probar tu agente</SectionTitle><p className="mt-1 text-sm text-zinc-500">Se activa cuando tengas conversaciones disponibles. Pídelas a ASXUM.</p></Card>

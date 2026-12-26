@@ -16,7 +16,7 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
 
-from zero import auth, correo_cliente, meta_oauth, planes, saldo
+from zero import auth, correo_cliente, cuestionario, meta_oauth, planes, saldo
 from zero._env import set_env
 from zero.client_data import client_data
 from zero.client_integrations import (FIELDS, configured, credentials, save_credentials, secret_key,
@@ -96,7 +96,7 @@ def _resumen(memory, client: str) -> Dict[str, Any]:
         "client": client, "administrado": _fijo(client),
         "saldo": {k: cuenta.get(k) for k in ("prepago", "disponibles", "cargadas", "usadas",
                                              "respuestas_por_conversacion")},
-        "negocio": {"listo": negocio},
+        "negocio": {"listo": negocio}, "cuestionario": bool(perfil.get("cuestionario")),
         "whatsapp": {"numero": numero, "iniciado": whatsapp_provider(client) == "web"},
         "correo": {"conectado": configured(client, "email"),
                    "cuenta": credentials(client, "email").get("SMTP_FROM") or None,
@@ -176,11 +176,46 @@ def whatsapp_numero(request: Request, client: str):
         perfil = dict(memory.get_client_agent_profile(client))
         if _digitos(perfil.get("whatsapp_number")) != numero:
             _api()._switch_response_mode(memory, client, "manual")
+            if _digitos(perfil.get("derivacion_whatsapp_dueno")) == numero:
+                perfil.pop("derivacion_whatsapp_dueno")     # se avisaría a sí mismo
             memory.set_client_agent_profile(client, {**perfil, "whatsapp_number": numero,
                                                      "response_mode": "manual"})
             memory.log("whatsapp_vinculado", client=client)
             memory.save()
     return {"numero": numero}
+
+
+def _cuestionario(memory, client: str) -> Dict[str, Any]:
+    perfil = memory.get_client_agent_profile(client)
+    vendedor = memory.get_vendor(memory.get_client_vendor(client)) or {}
+    return {"administrado": _fijo(client), "respondido": bool(perfil.get("cuestionario")),
+            "preguntas": cuestionario.preguntas(),
+            "respuestas": cuestionario.respuestas(client, perfil, vendedor.get("name") or "")}
+
+
+@router.get("/api/conectar/cuestionario")
+def cuestionario_ver(request: Request, client: str):
+    return _cuestionario(_negocio(request, client), client)
+
+
+class Cuestionario(BaseModel):
+    respuestas: Dict[str, Any]
+
+
+@router.post("/api/conectar/cuestionario")
+def cuestionario_guardar(request: Request, client: str, body: Cuestionario):
+    """Guarda cómo quiere el negocio que atienda su agente. No llama al modelo ni lo enciende."""
+    _negocio(request, client, cambia=True)
+    with _estado_lock:
+        memory = _memoria()
+        try:
+            perfil = cuestionario.aplicar(client, memory.get_client_agent_profile(client), body.respuestas)
+        except cuestionario.CuestionarioError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        memory.set_client_agent_profile(client, perfil)
+        memory.log("cuestionario_guardado", client=client)
+        memory.save()
+    return _cuestionario(memory, client)
 
 
 class Correo(BaseModel):

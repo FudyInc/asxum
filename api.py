@@ -2618,8 +2618,8 @@ def whatsapp_simulate(request: Request, body: Simulate):
             planes.devolver_prepago(memory, body.client, _CONTACTO_PRUEBA, inicio)
     # `quote` viene solo si el mensaje pidió precios de ítems del catálogo: el
     # presupuesto se calculó en código (zero/quotes.py), no lo inventó el modelo.
-    return {"reply": res.get("reply") or "", "mode": mode,
-            "quote": res.get("quote")}
+    return {"reply": res.get("reply") or "", "mode": mode, "quote": res.get("quote"),
+            "deriva": res.get("intent") == "handoff"}
 
 
 def _pipeline_agents(provider=None, source=None):
@@ -3242,7 +3242,7 @@ def set_agent_profile(client: str, body: AgentProfileBody):
     # El plan (precio y cupos) no se edita desde aquí: lo cambia POST /api/whatsapp-plan, que
     # ningún rol de contenido tiene. Este endpoint solo lo conserva al guardar el perfil.
     previous = memory.get_client_agent_profile(client)
-    profile.update({k: previous[k] for k in ("plan", "plan_override") if previous.get(k)})
+    profile.update({k: previous[k] for k in ("plan", "plan_override", "cuestionario") if previous.get(k)})
     paused = _switch_response_mode(memory, client, body.response_mode)
     memory.set_client_agent_profile(client, profile)
     memory.save()

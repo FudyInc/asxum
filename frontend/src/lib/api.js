@@ -289,6 +289,8 @@ export const api = {
   conectarWhatsapp: (c) => req('/api/conectar/whatsapp?client=' + q(c)),
   conectarWhatsappIniciar: (c) => req('/api/conectar/whatsapp/iniciar?client=' + q(c), { method: 'POST' }),
   conectarWhatsappNumero: (c) => req('/api/conectar/whatsapp/numero?client=' + q(c), { method: 'POST' }),
+  cuestionario: (c) => req('/api/conectar/cuestionario?client=' + q(c)),
+  guardarCuestionario: (c, respuestas) => req('/api/conectar/cuestionario?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ respuestas }) }),
   conectarCorreo: (c, body) => req('/api/conectar/correo?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   conectarCorreoQuitar: (c) => req('/api/conectar/correo/quitar?client=' + q(c), { method: 'POST' }),
   conectarMetaIniciar: (c) => req('/api/conectar/meta/iniciar?client=' + q(c), { method: 'POST' }),

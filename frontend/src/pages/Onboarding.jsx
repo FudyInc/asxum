@@ -13,6 +13,7 @@ import { Switch } from '../components/ui/neu/switch'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../components/ui/neu/table'
 import KnowledgeHistory from '../components/KnowledgeHistory'
 import AgentTester from '../components/AgentTester'
+import CuestionarioAgente from '../components/onboarding/CuestionarioAgente'
 import EntradaUnica from '../components/onboarding/EntradaUnica'
 import { leerBase64 } from '../lib/onboarding-entrada'
 import { useApp } from '../App'
@@ -502,6 +503,9 @@ export default function Onboarding() {
         </motion.div>
         <motion.div variants={surface} id="entrada-unica" className="mb-5 scroll-mt-6">
           <EntradaUnica key={id} client={id} onApplied={refrescar} />
+        </motion.div>
+        <motion.div variants={surface} className="mb-5">
+          <CuestionarioAgente client={id} onGuardado={refrescar} />
         </motion.div>
         {pasos.map((p) => (
           <Paso key={p.clave} paso={p} abierto={activo === p.clave} onToggle={() => alternar(p.clave)}>

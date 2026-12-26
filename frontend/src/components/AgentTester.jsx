@@ -40,9 +40,9 @@ export default function AgentTester({
     try {
       const body = { client: theClient, message: text, history }
       if (vendorId) body.vendor_id = vendorId
-      const { reply, mode, quote } = await api.simulateAgent(body)
+      const { reply, mode, quote, deriva } = await api.simulateAgent(body)
       setMockMode(mode === 'mock')
-      setChat((c) => [...c, { who: 'agent', text: reply, mode, quote }])
+      setChat((c) => [...c, { who: 'agent', text: reply, mode, quote, deriva }])
     } catch (e) {
       setChat((c) => [...c, { who: 'agent', text: 'Error: ' + e.message, mode: 'error' }])
     } finally { setBusy(false) }
@@ -82,8 +82,9 @@ export default function AgentTester({
             <div key={i} className={m.who === 'lead' ? 'text-right' : 'text-left'}>
               <span className={'inline-block rounded-2xl px-3 py-1.5 text-sm ' +
                 (m.who === 'lead' ? 'bg-brand-surface text-white' : 'bg-white dark:bg-zinc-50 border border-zinc-200 text-zinc-700')}>
-                {m.text}
+                {m.text || '(Sin respuesta)'}
               </span>
+              {m.deriva && <p className="mt-1 text-xs text-zinc-500">En WhatsApp no enviaría una respuesta a esto: avisa que sigue una persona y te deja el chat.</p>}
               {m.quote && <div className="mt-1.5"><QuoteCard quote={m.quote} /></div>}
             </div>
           ))}
