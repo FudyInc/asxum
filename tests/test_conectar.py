@@ -390,6 +390,17 @@ class MetaTest(Base):
         r = self.http.post("/api/conectar/meta/iniciar?client=amigo", headers=self.h)
         self.assertEqual(r.status_code, 409)
 
+    def test_no_pide_ni_usa_el_permiso_que_meta_rechaza(self):
+        self.habilitar()
+        url = self.http.post("/api/conectar/meta/iniciar?client=amigo", headers=self.h).json()["url"]
+        self.assertNotIn("instagram", url)
+        with mock.patch("zero.metaads._graph_pages", side_effect=[
+                [{"id": "5", "name": "Mi página", "access_token": "t"}],
+                [{"id": "91", "name": "Cotizar", "status": "ACTIVE"}]]) as graph:
+            self.assertEqual(meta_oauth.formularios("tok"), [
+                {"id": "91", "nombre": "Cotizar", "activo": True, "pagina": "Mi página"}])
+        self.assertNotIn("instagram", str(graph.call_args_list))
+
     def _estado(self, h, negocio="amigo"):
         url = self.http.post(f"/api/conectar/meta/iniciar?client={negocio}", headers=h).json()["url"]
         self.assertNotIn("muy-secreto", url)

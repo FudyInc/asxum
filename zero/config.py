@@ -945,8 +945,10 @@ CORREO_INTENTOS_VENTANA_S = 600
 # app no pase la revisión de Meta, solo entran las personas agregadas como tester en ella.
 META_OAUTH_VERSION = "v26.0"
 META_OAUTH_RETORNO = "https://zeroai-six.vercel.app/conectar"   # META_OAUTH_RETORNO en .env la pisa
+# Sin instagram_basic: Meta lo rechaza para esta app («Invalid Scopes», 2026-12-26). Los
+# formularios de Instagram se leen desde la página de Facebook, que no lo necesita.
 META_OAUTH_PERMISOS = ("ads_read", "leads_retrieval", "pages_show_list", "pages_read_engagement",
-                       "pages_manage_ads", "instagram_basic")
+                       "pages_manage_ads")
 META_OAUTH_ESTADO_TTL_S = 900
 
 # Fotos en el chat del panel: se leen de WhatsApp al pedirlas, nunca se guardan. Los topes

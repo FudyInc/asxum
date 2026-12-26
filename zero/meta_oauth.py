@@ -86,10 +86,9 @@ def formularios(token: str) -> List[Dict[str, Any]]:
     from .metaads import _graph_pages
     salida = []
     for pagina in _graph_pages("me/accounts", token, {
-            "fields": "id,name,access_token,instagram_business_account{username}", "limit": 50}):
+            "fields": "id,name,access_token", "limit": 50}):
         if not pagina.get("access_token") or not str(pagina.get("id") or "").isdigit():
             continue
-        instagram = (pagina.get("instagram_business_account") or {}).get("username")
         try:
             propios = _graph_pages(f"{pagina['id']}/leadgen_forms", pagina["access_token"],
                                    {"fields": "id,name,status", "limit": 100})
@@ -98,6 +97,5 @@ def formularios(token: str) -> List[Dict[str, Any]]:
             continue
         for f in propios:
             salida.append({"id": str(f.get("id") or ""), "nombre": f.get("name") or "Sin nombre",
-                           "activo": f.get("status") == "ACTIVE", "pagina": pagina.get("name") or "",
-                           "instagram": instagram})
+                           "activo": f.get("status") == "ACTIVE", "pagina": pagina.get("name") or ""})
     return salida
