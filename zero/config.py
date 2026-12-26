@@ -941,6 +941,80 @@ CORREO_PROVEEDORES = {
 }
 CORREO_INTENTOS_MAX = 5                 # comprobaciones por negocio en la ventana
 CORREO_INTENTOS_VENTANA_S = 600
+# Cuestionario «Cómo quieres que atienda tu agente» (zero/cuestionario.py). Cada opción es
+# (valor, etiqueta, detalle para el negocio, instrucción para el agente). El negocio elige; el
+# texto que recibe el agente es siempre el de aquí. Solo «nombre» y «evitar» son texto libre.
+# Lo que el agente marca (campo `pasar`) y lo que lee la persona avisada. Sin esta marca una
+# frase como «lo confirma una persona» no le llegaría a nadie.
+CUESTIONARIO_INSTRUCCION_PASAR = (
+    "Cuando ya tengas lo necesario para que una persona del equipo siga con el cliente (pedido, hora "
+    "o contacto), agrega al JSON la clave \"pasar\": true, además de reply e intent; el sistema le avisa "
+    "al equipo. No digas que alguien lo contactará ni que lo confirmará sin poner \"pasar\": true.")
+CUESTIONARIO_AVISO_DIGITOS_MIN = 10     # con código de país; menos es un número incompleto
+CUESTIONARIO_MOTIVO_PASAR = "Cliente interesado: el agente reunió los datos y te toca seguir"
+# Red de seguridad si el modelo promete el traspaso y olvida la marca (sin tildes, por frase).
+CUESTIONARIO_PROMESA_PATTERN = (
+    r"\b(persona|equipo|encargad[oa]|ejecutiv[oa]|alguien)\b.{0,40}"
+    r"(\b(te|le|les|se)\b.{0,25}\b(contact|confirm|llam|coordin|comuni[cq]|escrib|respond)"
+    r"(ar|er|ir|e|ue|a)\w*|\b(contactar|confirmar|llamar|escribir|responder)(te|le|se)\w*)"
+    r"|\b(avis|pas|deriv|comuni[cq])(o|e|ue|are|amos|aremos)\b.{0,40}"
+    r"\b(una persona|al equipo|el equipo|del equipo|encargad[oa]|ejecutiv[oa])\b")
+CUESTIONARIO_MOTIVO_DERIVAR = "Es un tema que pediste responder tú, o el agente no pudo resolverlo"
+CUESTIONARIO_AGENTE = (
+    {"clave": "nombre", "tipo": "texto", "texto": "¿Con qué nombre se presenta?",
+     "ayuda": "Puede ser un nombre de persona o el que use tu negocio.", "max": 30},
+    {"clave": "trato", "tipo": "opcion", "texto": "¿Cómo trata a tus clientes?", "default": "tu", "opciones": (
+        ("tu", "De tú", "«¿Qué estás buscando?»", "Tutea siempre al cliente."),
+        ("usted", "De usted", "«¿Qué está buscando?»",
+         "Trata siempre al cliente de usted (usted, su, le); nunca lo tutees."))},
+    {"clave": "estilo", "tipo": "opcion", "texto": "¿Qué personalidad tiene?", "default": "cercano", "opciones": (
+        ("cercano", "Cercano", "Cálido y conversador", "cálido, cercano y amable"),
+        ("profesional", "Profesional", "Serio y cuidado", "profesional, sobrio y cuidado"),
+        ("directo", "Directo", "Breve y al grano", "directo, breve y al grano, siempre con amabilidad"))},
+    {"clave": "emojis", "tipo": "opcion", "texto": "¿Usa emojis?", "default": "pocos", "opciones": (
+        ("pocos", "Alguno, con moderación", "", "Puedes usar un emoji de vez en cuando, nunca más de uno por mensaje."),
+        ("no", "Ninguno", "", "No uses emojis."))},
+    {"clave": "objetivo", "tipo": "opcion", "texto": "Cuando alguien muestra interés, ¿qué debe lograr?",
+     "default": "dudas", "opciones": (
+        ("dudas", "Resolver dudas y pasármelo", "Tú cierras la venta",
+         "Cuando haya interés, resuelve sus dudas y ofrece que lo contacte una persona del equipo. "
+         "No propongas reuniones por tu cuenta."),
+        ("pedido", "Tomar los datos del pedido", "Junta todo y te lo pasa",
+         "Cuando haya interés, reúne los datos del pedido y avisa que una persona del equipo lo confirma. "
+         "No des por confirmado ningún pedido ni pago. No propongas reuniones por tu cuenta."),
+        ("hora", "Coordinar una hora o visita", "Pide día y horario; tú confirmas",
+         "Cuando haya interés, pregunta qué día y horario le acomoda y avisa que una persona del equipo "
+         "lo confirma. Nunca des una hora por reservada."),
+        ("local", "Invitar a tu local", "Entrega dirección y horario",
+         "Cuando haya interés, invita a visitar el local con la dirección y el horario de la ficha; si no "
+         "figuran, no los inventes. No propongas reuniones por tu cuenta."))},
+    {"clave": "precios", "tipo": "opcion", "texto": "¿Puede decir tus precios?", "default": "si",
+     "ayuda": "Solo dice los que estén en tu lista. Nunca calcula totales ni inventa.", "opciones": (
+        ("si", "Sí, los de mi lista", "", ""),
+        ("no", "No, prefiero darlos yo", "", ""))},
+    {"clave": "datos", "tipo": "varias", "texto": "¿Qué datos debe pedir antes de pasártelo?",
+     "ayuda": "Los pide de a uno, sin parecer un formulario.", "opciones": (
+        ("nombre", "Nombre", "", "su nombre"),
+        ("comuna", "Comuna o ciudad", "", "su comuna o ciudad"),
+        ("necesidad", "Qué necesita", "", "qué necesita exactamente"),
+        ("cantidad", "Cantidad o medidas", "", "la cantidad o las medidas"),
+        ("fecha", "Para cuándo", "", "para cuándo lo necesita"),
+        ("correo", "Correo", "", "su correo"))},
+    {"clave": "derivar", "tipo": "varias", "texto": "¿Qué prefieres responder siempre tú?",
+     "ayuda": "En estos casos el agente no lo resuelve: te avisa y queda en pausa en ese chat por unas horas.", "opciones": (
+        ("reclamos", "Reclamos", "", "reclamos o problemas con una compra"),
+        ("cambios", "Cambios y devoluciones", "", "cambios, devoluciones o garantías"),
+        ("descuentos", "Descuentos", "", "descuentos o rebajas"),
+        ("mayorista", "Ventas por mayor", "", "compras por mayor o de empresas"),
+        ("urgencias", "Urgencias", "", "urgencias"),
+        ("pagos", "Pagos", "", "pagos, transferencias o comprobantes"))},
+    {"clave": "evitar", "tipo": "texto", "texto": "¿Hay algún tema del que no deba hablar?",
+     "ayuda": "Opcional. Nombra solo los temas, separados por comas.", "max": 200},
+    {"clave": "avisar", "tipo": "telefono", "texto": "¿A qué WhatsApp le avisamos cuando te necesite?",
+     "ayuda": "Opcional. Tiene que ser distinto del número que atiende el agente. "
+              "El agente no le responderá a ese número."},
+)
+
 # Conexión de Meta con un botón. Necesita META_APP_ID y META_APP_SECRET en .env; mientras la
 # app no pase la revisión de Meta, solo entran las personas agregadas como tester en ella.
 META_OAUTH_VERSION = "v26.0"

@@ -21,9 +21,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import consumo, planes
+from . import consumo, cuestionario, planes
 from .backends import MotorCaido
-from .config import (LOSETASCHILE_AGENT, LOSETASCHILE_FACTORY_GROUP_ID, PRESUPUESTO_ACUSE_CLIENTE, REVIEW_GROUP_NOTICE_ASK_CHARS,
+from .config import (CUESTIONARIO_MOTIVO_DERIVAR, CUESTIONARIO_MOTIVO_PASAR, LOSETASCHILE_AGENT, LOSETASCHILE_FACTORY_GROUP_ID, PRESUPUESTO_ACUSE_CLIENTE, REVIEW_GROUP_NOTICE_ASK_CHARS,
                      REVIEW_GROUP_NOTICE_DEBOUNCE_HOURS, REVIEW_GROUP_NOTICE_NO_NAME,
                      REVIEW_GROUP_NOTICE_NO_TEXT, REVIEW_GROUP_NOTICE_PREFIX,
                      REVIEW_GROUP_NOTICE_RETRY_MINUTES, REVIEW_GROUP_NOTICE_TEMPLATE,
@@ -1830,11 +1830,12 @@ class Zero:
             knowledge = knowledge[:4000]
         # Persona del vendedor asignado (Fernanda/Stéfano/...): solo name/tone, para
         # que CONCIERGE suene como esa persona. Nunca el token/phone_id (secretos).
+        elegido = vendor is not None      # probando una personalidad a mano
         if vendor is None:
             vendor = self.vendor_for(client_id) if client_id else {}
         profile = self.memory.get_client_agent_profile(client_id) if client_id else {}
-        persona = {"name": vendor.get("name"),
-                   "tone": profile.get("tone") or vendor.get("tone")}
+        persona = {"name": (not elegido and cuestionario.nombre(profile)) or vendor.get("name"),
+                   "tone": profile.get("tone") or cuestionario.tono(profile) or vendor.get("tone")}
         # Presupuesto: si el mensaje pide precios de ítems del catálogo del cliente,
         # se calcula ACÁ (quotes.py, determinista) y se adjunta tras la respuesta del
         # agente — mismo patrón que project_funnel: el LLM redacta, nunca calcula.
@@ -2006,6 +2007,9 @@ class Zero:
                  if pricing["items"] and quote_mode == "automatic"
                  and not client_data(self.memory, client_id).rules()["quote_review_required"] else None)
         instructions = "Responde el mensaje entrante del lead, en su idioma, breve y útil."
+        if cuestionario.instrucciones(profile):
+            instructions += (" Así quiere atender este negocio (si una indicación posterior dice "
+                             "otra cosa, manda la posterior): ") + cuestionario.instrucciones(profile)
         if profile.get("instructions"):
             instructions += (" Instrucciones de atención para este negocio: " +
                              profile["instructions"][:1200])
@@ -2125,6 +2129,12 @@ class Zero:
             reply = (result.get("reply") or "").strip()
             result["reply"] = (reply + "\n\n" if reply else "") + format_quote(quote)
             result["quote"] = quote
+        if cuestionario.respondido(profile):
+            if result.get("intent") == "handoff":
+                result["gap_reason"] = CUESTIONARIO_MOTIVO_DERIVAR
+                result["gap_tipo"] = "pedido"      # un reclamo o una urgencia no se enseña a la ficha
+            elif result.get("pasar") is True or cuestionario.promete_traspaso(result.get("reply")):
+                result["avisar_equipo"] = CUESTIONARIO_MOTIVO_PASAR
         if not quote:
             result["aside"] = True  # the model answered; no step moved the order on
         return result
@@ -3053,7 +3063,7 @@ class Zero:
             self.memory.add_knowledge_gap(
                 client_id, text, reason, chat_id=whatsapp_chat_id or key,
                 contacto=rec.get("name") or rec.get("phone") or "", lead_key=key,
-                tipo="pedido" if res.get("review_reason") else "pregunta",
+                tipo="pedido" if res.get("review_reason") else res.get("gap_tipo") or "pregunta",
                 # El agente no respondió: el cliente espera a una persona y tiene que verse.
                 sin_atender=True)
             self.memory.save()
@@ -3194,6 +3204,16 @@ class Zero:
                     self.memory.add_knowledge_gap(
                         client_id, text, res["attention"], chat_id=whatsapp_chat_id or key,
                         contacto=rec.get("name") or rec.get("phone") or "", lead_key=key, tipo="pedido")
+                if res.get("avisar_equipo") and channel == "whatsapp":
+                    # El cliente ya leyó que sigue una persona: tiene que enterarse alguien.
+                    # Una entrada por contacto: «sí» lo escriben muchos y se taparían entre ellos.
+                    contacto = name_from_profile or rec.get("name") or ""
+                    self.memory.add_knowledge_gap(
+                        client_id, f"Seguir con {contacto} {rec.get('phone') or key}", res["avisar_equipo"],
+                        chat_id=whatsapp_chat_id or key, contacto=contacto or rec.get("phone") or "",
+                        lead_key=key, tipo="pedido")
+                    self._notify_review_group(client_id, key, rec, text, res["avisar_equipo"], to_phone_id,
+                                              from_contact, name_from_profile, avisar_zeroai_sin_destino=True)
                 if res.get("owner_alert") == "pool_photo":
                     from .alerts import notify_owner
                     # Every case is a different customer: no throttle window.

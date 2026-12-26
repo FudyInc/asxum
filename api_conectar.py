@@ -7,6 +7,7 @@ Aparte de `api.py` para que se lea de una vez qué puede tocar un cliente. Dos g
 from __future__ import annotations
 
 import logging
+import os
 import re
 import secrets
 import threading
@@ -16,12 +17,13 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
 
-from zero import auth, correo_cliente, meta_oauth, planes, saldo
+from zero import auth, correo_cliente, cuestionario, meta_oauth, planes, saldo
 from zero._env import set_env
 from zero.client_data import client_data
 from zero.client_integrations import (FIELDS, configured, credentials, save_credentials, secret_key,
                                       whatsapp_provider)
 from zero.cloud_env import save_secret
+from zero.metaads import cuenta_compartida
 from zero.config import (CORREO_PROVEEDORES, DEFAULT_INBOUND_WHATSAPP_NUMBER, LOCAL_LOGIN_MIN_PASSWORD_LEN,
                          ONBOARDING_LOCKED_CLIENTS, PLAN_WHATSAPP_CLIENTES)
 
@@ -96,7 +98,7 @@ def _resumen(memory, client: str) -> Dict[str, Any]:
         "client": client, "administrado": _fijo(client),
         "saldo": {k: cuenta.get(k) for k in ("prepago", "disponibles", "cargadas", "usadas",
                                              "respuestas_por_conversacion")},
-        "negocio": {"listo": negocio},
+        "negocio": {"listo": negocio}, "cuestionario": bool(perfil.get("cuestionario")),
         "whatsapp": {"numero": numero, "iniciado": whatsapp_provider(client) == "web"},
         "correo": {"conectado": configured(client, "email"),
                    "cuenta": credentials(client, "email").get("SMTP_FROM") or None,
@@ -104,6 +106,8 @@ def _resumen(memory, client: str) -> Dict[str, Any]:
                                     "ayuda": v["ayuda"]} for k, v in CORREO_PROVEEDORES.items()]},
         "meta": {"disponible": meta_oauth.disponible(), "autorizado": con_token,
                  "cuenta": (meta.get("ad_account") or None) if con_token else None,
+                 "compartida": cuenta_compartida(client, meta),
+                 "cuenta_nombre": meta.get("cuenta_nombre") if con_token else None,
                  "vence": meta.get("token_vence") if con_token else None},
         "instagram": {"formularios": len(meta.get("lead_form_ids") or []) if con_token else 0},
         # Sin número no hay a quién contestarle, diga lo que diga el modo.
@@ -176,11 +180,46 @@ def whatsapp_numero(request: Request, client: str):
         perfil = dict(memory.get_client_agent_profile(client))
         if _digitos(perfil.get("whatsapp_number")) != numero:
             _api()._switch_response_mode(memory, client, "manual")
+            if _digitos(perfil.get("derivacion_whatsapp_dueno")) == numero:
+                perfil.pop("derivacion_whatsapp_dueno")     # se avisaría a sí mismo
             memory.set_client_agent_profile(client, {**perfil, "whatsapp_number": numero,
                                                      "response_mode": "manual"})
             memory.log("whatsapp_vinculado", client=client)
             memory.save()
     return {"numero": numero}
+
+
+def _cuestionario(memory, client: str) -> Dict[str, Any]:
+    perfil = memory.get_client_agent_profile(client)
+    vendedor = memory.get_vendor(memory.get_client_vendor(client)) or {}
+    return {"administrado": _fijo(client), "respondido": bool(perfil.get("cuestionario")),
+            "preguntas": cuestionario.preguntas(),
+            "respuestas": cuestionario.respuestas(client, perfil, vendedor.get("name") or "")}
+
+
+@router.get("/api/conectar/cuestionario")
+def cuestionario_ver(request: Request, client: str):
+    return _cuestionario(_negocio(request, client), client)
+
+
+class Cuestionario(BaseModel):
+    respuestas: Dict[str, Any]
+
+
+@router.post("/api/conectar/cuestionario")
+def cuestionario_guardar(request: Request, client: str, body: Cuestionario):
+    """Guarda cómo quiere el negocio que atienda su agente. No llama al modelo ni lo enciende."""
+    _negocio(request, client, cambia=True)
+    with _estado_lock:
+        memory = _memoria()
+        try:
+            perfil = cuestionario.aplicar(client, memory.get_client_agent_profile(client), body.respuestas)
+        except cuestionario.CuestionarioError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        memory.set_client_agent_profile(client, perfil)
+        memory.log("cuestionario_guardado", client=client)
+        memory.save()
+    return _cuestionario(memory, client)
 
 
 class Correo(BaseModel):
@@ -229,7 +268,8 @@ class RetornoMeta(BaseModel):
 @router.post("/api/conectar/meta/terminar")
 def meta_terminar(request: Request, client: str, body: RetornoMeta):
     from zero.metaads import client_token_key
-    _negocio(request, client, cambia=True)
+    memory = _negocio(request, client, cambia=True)
+    era_compartida = cuenta_compartida(client, memory.get_client_meta(client))
     try:
         token, vigencia = meta_oauth.canjear(client, _usuario(request), body.code, body.state)
     except meta_oauth.MetaOAuthError as exc:
@@ -238,8 +278,12 @@ def meta_terminar(request: Request, client: str, body: RetornoMeta):
     save_secret(client_token_key(client), token)
     vence = None if vigencia is None else (
         datetime.now(timezone.utc) + timedelta(seconds=vigencia)).isoformat()
-    _guardar_meta(client, token_vence=vence)
+    # Pasar de la cuenta compartida a su propio Facebook: vuelve a elegir de lo que él ve.
+    _guardar_meta(client, token_vence=vence, **(_SIN_COMPARTIR if era_compartida else {}))
     return {"autorizado": True}
+
+
+_SIN_COMPARTIR = {"ad_account": None, "compartida": None, "cuenta_nombre": None}
 
 
 def _guardar_meta(client: str, **cambios) -> None:
@@ -276,9 +320,19 @@ def meta_opciones(request: Request, client: str):
     from zero.metaads import list_ad_accounts
     memory = _negocio(request, client)
     token, meta = _token_meta(client), memory.get_client_meta(client)
+    if cuenta_compartida(client, meta):
+        # Ese acceso es de ASXUM y ve cuentas de otros negocios: aquí solo sale la suya.
+        return {"cuentas": [{"id": meta["ad_account"], "name": meta.get("cuenta_nombre")}]
+                if meta.get("ad_account") else [],
+                "cuenta": meta.get("ad_account"), "formularios": [], "elegidos": []}
     return {"cuentas": _leer_meta(lambda: list_ad_accounts(token)), "cuenta": meta.get("ad_account"),
             "formularios": _leer_meta(lambda: meta_oauth.formularios(token)),
             "elegidos": list(meta.get("lead_form_ids") or [])}
+
+
+def _cuenta_ajena(memory, client: str, cuenta: str) -> bool:
+    return any(_digitos((d.get("meta") or {}).get("ad_account")) == cuenta
+               for o, d in memory.clients.items() if o != client)
 
 
 class EleccionMeta(BaseModel):
@@ -290,8 +344,10 @@ class EleccionMeta(BaseModel):
 def meta_elegir(request: Request, client: str, body: EleccionMeta):
     """Solo se acepta algo que el token del negocio puede ver: nunca un ID escrito a mano."""
     from zero.metaads import list_ad_accounts
-    _negocio(request, client, cambia=True)
+    memory = _negocio(request, client, cambia=True)
     token = _token_meta(client)
+    if cuenta_compartida(client, memory.get_client_meta(client)):
+        raise HTTPException(409, "Tu cuenta publicitaria la conectó ASXUM. Para usar otra, avísanos.")
     cuenta = _digitos(body.cuenta)
     if cuenta and cuenta not in {_digitos(c.get("id")) for c in _leer_meta(lambda: list_ad_accounts(token))}:
         raise HTTPException(400, "Esa cuenta publicitaria no aparece en tu Facebook.")
@@ -300,8 +356,7 @@ def meta_elegir(request: Request, client: str, body: EleccionMeta):
         raise HTTPException(400, "Ese formulario no aparece en tus páginas.")
     with _estado_lock:
         memory = _memoria()
-        if cuenta and any(_digitos((d.get("meta") or {}).get("ad_account")) == cuenta
-                          for o, d in memory.clients.items() if o != client):
+        if cuenta and _cuenta_ajena(memory, client, cuenta):
             raise HTTPException(409, "Esa cuenta publicitaria ya está en uso en otra cuenta.")
         ids = _api()._validated_form_ids(memory, client, body.formularios, generic_conflict=True)
         _guardar_meta(client, ad_account=f"act_{cuenta}" if cuenta else None, lead_form_ids=ids,
@@ -314,7 +369,7 @@ def meta_quitar(request: Request, client: str):
     from zero.metaads import client_token_key
     _negocio(request, client, cambia=True)
     _borrar_secreto(client_token_key(client))
-    _guardar_meta(client, ad_account=None, token_vence=None, lead_form_ids=None, lead_platform=None)
+    _guardar_meta(client, token_vence=None, lead_form_ids=None, lead_platform=None, **_SIN_COMPARTIR)
     return {"autorizado": False}
 
 
@@ -385,7 +440,7 @@ def accesos(client: str):
     if client not in memory.clients:
         raise HTTPException(404, _api()._CLIENT_NOT_FOUND)
     return {"client": client, "administrado": _fijo(client), "usuarios": _con_acceso(client),
-            "saldo": saldo.estado(client), "cobertura": saldo.cobertura(memory)}
+            "meta": _resumen(memory, client)["meta"], "saldo": saldo.estado(client), "cobertura": saldo.cobertura(memory)}
 
 
 class Acceso(BaseModel):
@@ -444,6 +499,43 @@ def quitar_acceso(client: str, body: Acceso):
             raise HTTPException(404, "Ese acceso no existe.")
         auth.remove_user(body.usuario)
     return {"usuarios": _con_acceso(client)}
+
+
+class CuentaCompartida(BaseModel):
+    cuenta: str = Field(min_length=1, max_length=40)
+
+
+@router.post("/api/accesos/meta")
+def compartir_meta(request: Request, client: str, body: CuentaCompartida):
+    """Conecta la cuenta publicitaria que el negocio le compartió a ASXUM en Meta, por su número."""
+    from zero.metaads import agency_token, client_token_key, list_ad_accounts
+    memory = _negocio(request, client, cambia=True)
+    cuenta = re.sub(r"[\s.-]", "", body.cuenta).lower().removeprefix("act_")
+    if not (cuenta.isascii() and cuenta.isdigit()):
+        raise HTTPException(400, "Escribe solo el número de la cuenta publicitaria.")
+    if _api_token_meta(client) and not cuenta_compartida(client, memory.get_client_meta(client)):
+        raise HTTPException(409, "Este negocio ya conectó su propio Facebook. Desconéctalo primero en sus conexiones.")
+    token = agency_token()
+    if not token:
+        raise HTTPException(409, "Falta el acceso de ASXUM a Meta en el servidor.")
+    try:
+        vista = next((c for c in list_ad_accounts(token) if _digitos(c.get("id")) == cuenta), None)
+    except RuntimeError as exc:
+        logging.warning("Meta no respondió al buscar una cuenta compartida: %s", exc)
+        raise HTTPException(502, "Meta no respondió. Prueba de nuevo en unos minutos.") from exc
+    if not vista:
+        raise HTTPException(409, "ASXUM todavía no puede ver esa cuenta. Revisa que el negocio aprobó la "
+                                 "solicitud y que se la asignaste al usuario del sistema en Meta.")
+    with _estado_lock:
+        if cuenta == _digitos(os.environ.get("META_AD_ACCOUNT_ID")) or _cuenta_ajena(_memoria(), client, cuenta):
+            raise HTTPException(409, "Esa cuenta publicitaria ya está conectada a otro negocio.")
+        set_env(client_token_key(client), token)
+        save_secret(client_token_key(client), token)
+        _guardar_meta(client, ad_account=f"act_{cuenta}", compartida=True, token_vence=None,
+                      cuenta_nombre=str(vista.get("name") or "")[:120] or None)
+    moneda = vista.get("currency")
+    return {"meta": _resumen(_memoria(), client)["meta"], "aviso": None if moneda == "CLP" else
+            f"La cuenta usa {moneda or 'una moneda desconocida'}: Campañas solo muestra cuentas en pesos chilenos."}
 
 
 class Recarga(BaseModel):

@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 from ._env import load_env
-from .config import LEAD_ADS_CURSOR_MARGIN_SECONDS
+from .config import LEAD_ADS_CURSOR_MARGIN_SECONDS, ONBOARDING_LOCKED_CLIENTS, PLAN_WHATSAPP_CLIENTES
 
 load_env()
 
@@ -711,6 +711,20 @@ def client_token_key(client_id: str) -> str:
 
 def client_token(client_id: str) -> Optional[str]:
     return os.environ.get(client_token_key(client_id))
+
+
+def agency_token() -> Optional[str]:
+    """Acceso propio de ASXUM: ve las cuentas que un negocio le compartió desde Meta."""
+    return (os.environ.get("META_ADS_TOKEN") or "").strip() or None
+
+
+def cuenta_compartida(client_id: str, meta: Dict[str, Any]) -> bool:
+    """El negocio usa el acceso de ASXUM, que también ve cuentas ajenas. Se mira el token además de
+    la marca: si otro guardado pisa la marca, la restricción se mantiene."""
+    if client_id in PLAN_WHATSAPP_CLIENTES or client_id in ONBOARDING_LOCKED_CLIENTS:
+        return False
+    token = client_token(client_id)
+    return bool(token and (meta.get("compartida") or token == agency_token()))
 
 
 def make_metaads(cfg: Optional[Dict[str, Any]] = None, *, client_id: Optional[str] = None):

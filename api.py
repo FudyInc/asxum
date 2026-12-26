@@ -1210,7 +1210,7 @@ def metaads_accounts(client: str):
     `check` responde lo que "el token funciona" no dice: si la cuenta asignada
     existe para ese token, si está activa, si usa CLP y si Insights se puede leer
     — las cuatro cosas que, si fallan, dejan Campañas vacía sin explicar por qué."""
-    from zero.metaads import MetaAds, client_token, list_ad_accounts
+    from zero.metaads import MetaAds, client_token, cuenta_compartida, list_ad_accounts
     memory = make_memory(STATE_PATH)
     if client not in memory.clients:
         raise HTTPException(status_code=404, detail="cliente no encontrado")
@@ -1221,7 +1221,8 @@ def metaads_accounts(client: str):
         accounts = list_ad_accounts(token)
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    assigned = str(memory.get_client_meta(client).get("ad_account") or "").strip()
+    meta = memory.get_client_meta(client)
+    assigned = str(meta.get("ad_account") or "").strip()
     # Graph devuelve siempre "act_…"; un valor guardado sin prefijo es la misma cuenta.
     bare = lambda acc: str(acc or "").strip().removeprefix("act_")
     account = next((a for a in accounts if bare(a.get("id")) == bare(assigned)), None) if assigned else None
@@ -1238,7 +1239,9 @@ def metaads_accounts(client: str):
             check["error"] = str(e)[:300]
     check["ready"] = bool(check["account_found"] and check["account_active"]
                           and check["currency"] == "CLP" and check["insights_readable"])
-    return {"accounts": accounts, "check": check}
+    # Con la cuenta compartida, el acceso es de ASXUM y ve las de otros negocios.
+    return {"accounts": accounts if not cuenta_compartida(client, meta)
+            else [account] if account else [], "check": check}
 
 
 @app.get("/api/campaigns/review")
@@ -1333,7 +1336,7 @@ def get_marketing(client: str):
 
 @app.post("/api/marketing")
 def set_marketing(client: str, body: Marketing):
-    from zero.metaads import client_token
+    from zero.metaads import client_token, cuenta_compartida
     memory = make_memory(STATE_PATH)
     if client not in memory.clients:
         raise HTTPException(status_code=404, detail="cliente no encontrado")
@@ -1343,6 +1346,9 @@ def set_marketing(client: str, body: Marketing):
         account = (updates.pop("ad_account") or "").strip()
         if account and not account.startswith("act_"):
             account = "act_" + account
+        if cuenta_compartida(client, cfg) and account != (cfg.get("ad_account") or ""):
+            raise HTTPException(409, "Esta cuenta se conectó por su número. Cámbiala en Clientes, "
+                                     "«Acceso y conversaciones».")
         if account and not account[4:].isdigit():
             raise HTTPException(status_code=400, detail="ID de cuenta publicitaria inválido")
         if account:
@@ -1445,6 +1451,11 @@ def set_metaads_token(client: str, body: MetaTokenBody):
     key = client_token_key(client)
     set_env(key, token)
     backed_up = save_secret(key, token)
+    meta = dict(memory.get_client_meta(client))
+    if meta.pop("compartida", None):   # ahora usa un acceso propio
+        meta.pop("cuenta_nombre", None)
+        memory.set_client_meta(client, meta)
+        memory.save()
     return {"client": client, "configured": True, "backed_up": backed_up}
 
 
@@ -2618,8 +2629,8 @@ def whatsapp_simulate(request: Request, body: Simulate):
             planes.devolver_prepago(memory, body.client, _CONTACTO_PRUEBA, inicio)
     # `quote` viene solo si el mensaje pidió precios de ítems del catálogo: el
     # presupuesto se calculó en código (zero/quotes.py), no lo inventó el modelo.
-    return {"reply": res.get("reply") or "", "mode": mode,
-            "quote": res.get("quote")}
+    return {"reply": res.get("reply") or "", "mode": mode, "quote": res.get("quote"),
+            "deriva": res.get("intent") == "handoff"}
 
 
 def _pipeline_agents(provider=None, source=None):
@@ -3242,7 +3253,7 @@ def set_agent_profile(client: str, body: AgentProfileBody):
     # El plan (precio y cupos) no se edita desde aquí: lo cambia POST /api/whatsapp-plan, que
     # ningún rol de contenido tiene. Este endpoint solo lo conserva al guardar el perfil.
     previous = memory.get_client_agent_profile(client)
-    profile.update({k: previous[k] for k in ("plan", "plan_override") if previous.get(k)})
+    profile.update({k: previous[k] for k in ("plan", "plan_override", "cuestionario") if previous.get(k)})
     paused = _switch_response_mode(memory, client, body.response_mode)
     memory.set_client_agent_profile(client, profile)
     memory.save()

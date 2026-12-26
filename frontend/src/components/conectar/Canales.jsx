@@ -156,7 +156,7 @@ export function CanalCorreo({ client, correo, bloqueado, onCambio }) {
 export function CanalesMeta({ client, meta, instagram, bloqueado, onCambio }) {
   const opciones = useQuery({
     queryKey: ['conectar-meta', client], queryFn: () => api.conectarMetaOpciones(client),
-    enabled: meta.autorizado, retry: false, staleTime: 60000,
+    enabled: meta.autorizado && !meta.compartida, retry: false, staleTime: 60000,
   })
   const iniciar = useMutation({
     mutationFn: () => api.conectarMetaIniciar(client),
@@ -182,7 +182,9 @@ export function CanalesMeta({ client, meta, instagram, bloqueado, onCambio }) {
   return (
     <>
       <Canal canal="meta" titulo="Meta Ads" para="Para ver cuánto gastan tus anuncios y qué traen." estado={meta.cuenta ? 'Conectado' : meta.autorizado ? 'Elige tu cuenta' : 'Opcional'} color={meta.cuenta ? LISTO : meta.autorizado ? FALTA : NEUTRO}>
-        {!meta.autorizado ? entrada : cargando || fallo || (d && (
+        {!meta.autorizado ? entrada : meta.compartida ? (
+          <p className="text-sm text-zinc-600">Cuenta: <b className="break-words">{meta.cuenta_nombre || meta.cuenta}</b>. La conectó ASXUM con el acceso que aprobaste en Meta.</p>
+        ) : cargando || fallo || (d && (
           <>
             {d.cuentas.length ? (
               <label className="block text-xs text-zinc-500">Cuenta publicitaria
@@ -199,8 +201,8 @@ export function CanalesMeta({ client, meta, instagram, bloqueado, onCambio }) {
           </>
         ))}
       </Canal>
-      <Canal canal="ig" titulo="Instagram" para="Para recibir los contactos que dejan sus datos en tus formularios." estado={instagram.formularios ? 'Conectado' : meta.autorizado ? 'Elige tus formularios' : 'Opcional'} color={instagram.formularios ? LISTO : meta.autorizado ? FALTA : NEUTRO}>
-        {!meta.autorizado ? entrada : cargando || fallo || (d && (d.formularios.length ? (
+      <Canal canal="ig" titulo="Instagram" para="Para recibir los contactos que dejan sus datos en tus formularios." estado={instagram.formularios ? 'Conectado' : meta.autorizado && !meta.compartida ? 'Elige tus formularios' : 'Opcional'} color={instagram.formularios ? LISTO : meta.autorizado && !meta.compartida ? FALTA : NEUTRO}>
+        {meta.compartida ? <p className="text-sm text-zinc-500">Todavía no está conectado: necesita un permiso aparte sobre tu página.</p> : !meta.autorizado ? entrada : cargando || fallo || (d && (d.formularios.length ? (
           <fieldset className="space-y-2" disabled={bloqueado || elegir.isPending}>
             <legend className="mb-2 text-xs text-zinc-500">Formularios que quieres recibir</legend>
             {d.formularios.map((x) => (
