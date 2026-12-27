@@ -325,6 +325,16 @@ class OrquestadorTest(unittest.TestCase):
         self.assertEqual(doc.call_count, 1)
         self.assertEqual(bodies, ["Hola, buenas noches.\n\n¿Cuáles son las medidas de su piscina?"])
 
+    def test_pedido_completo_en_el_primer_mensaje_lleva_catalogo_una_vez(self):
+        accion = {"tipo": "presupuesto_pastelones", "modelo": "Laja española", "m2": 10, "entrega": "retiro"}
+        bodies, doc, group, _ = self.chat(
+            [{"mensaje": "Le preparo el presupuesto.", "acciones": [accion]},
+             {"mensaje": "Sí.", "acciones": []}],
+            ["Necesito 10 m2 de pastelones laja española", "¿Son antideslizantes?"])
+        self.assertEqual([c.args[3] for c in doc.call_args_list], ["pastelones"])
+        self.assertEqual(bodies[0], "Le preparo el presupuesto.")
+        self.assertEqual(group.call_count, 1)
+
     def test_presupuesto_va_al_grupo_y_no_al_cliente(self):
         bodies, _, group, _ = self.chat(
             [{"mensaje": "", "acciones": [{

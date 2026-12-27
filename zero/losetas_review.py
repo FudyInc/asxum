@@ -154,6 +154,12 @@ def customer_review_change(memory, client_id, lead, message, history, review_sta
         return extension
     if review_status and draft and "?" not in message:
         change = _CORRECTION.fullmatch(value)
+        if (change and change["color"] and not change["pickup"] and not draft.get("color")
+                and draft.get("status") in ("budget_sent", "final_published")):
+            # Respondió la gama que va después del presupuesto: el color no cambia el precio,
+            # así que se anota en el pedido y no se emite otro borrador.
+            return {"reply": "", "intent": "pricing", "wait": True, "color_draft": draft_id,
+                    "color": change["color"], "attention": f"Color elegido: {change['color']}"}
         if change and (change["color"] or change["pickup"]) and draft.get("quote"):
             quote = dict(draft["quote"])
             if change["pickup"]:
@@ -180,13 +186,16 @@ def record_review_change(memory, client_id, change):
     replaced = drafts.get(change.get("replaces_draft"))
     if replaced:
         replaced["status"] = "superseded"
+    colored = drafts.get(change.get("color_draft"))
+    if colored:
+        colored["color"] = change["color"]
     reported = drafts.get(change.get("reported_draft"))
     if reported:
         reported["deposit_reported"] = True
     unassigned = change.get("unassigned_deposit_lead")
     if unassigned:
         memory.set_lead_note(client_id, unassigned, "unassigned_deposit", {"at": datetime.now(timezone.utc).isoformat()})
-    if replaced or reported or unassigned:
+    if replaced or reported or unassigned or colored:
         memory.save()
     return replaced
 
@@ -623,6 +632,23 @@ def _send_to_customer(memory: Any, client_id: str, draft: dict[str, Any],
 
 
 
+def _send_color_range(memory: Any, client_id: str, account: str, draft: dict[str, Any]) -> None:
+    """Presupuesto → abono → colores, si el cliente aún no eligió (Diego, 2026-12-19). Es un
+    extra: si falla se registra, no se reintenta y el presupuesto ya enviado no cambia."""
+    from . import whatsapp_web
+    from .losetas_color import COLOR_CATALOG_IMAGE_PATH, color_question
+    try:
+        whatsapp_web.send_catalog_image(client_id, account, draft.get("phone") or "",
+                                        COLOR_CATALOG_IMAGE_PATH.rsplit("/", 1)[-1], color_question(),
+                                        chat_id=str(draft.get("chat_id") or ""))
+    except (RuntimeError, ValueError) as exc:
+        memory.log("color_range_send_failed", client=client_id, lead=draft.get("lead"),
+                   error=str(exc)[:300])
+        return
+    if draft.get("lead"):
+        memory.add_turn(client_id, draft["lead"], "agent", color_question())
+
+
 def handle_review_message(memory: Any, message: dict[str, str]) -> dict[str, Any]:
     """Act on one message from a review group; silent unless it quotes a known draft."""
     from . import whatsapp_web
@@ -693,6 +719,8 @@ def handle_review_message(memory: Any, message: dict[str, str]) -> dict[str, Any
             delivered = _send_to_customer(memory, client_id, draft, plan["messages"])
             total = grand_total(draft, reading)
             if delivered == len(plan["messages"]):
+                if client_id == "losetaschile" and not draft.get("color"):
+                    _send_color_range(memory, client_id, message.get("to_phone_id", ""), draft)
                 notice = (f"✅ Enviado al cliente +{draft.get('phone')}: presupuesto final por "
                           f"{_money(total)}" + (" y datos de abono." if plan["payment"] else "."))
                 plan = {"messages": [notice], "budget": False, "payment": False,

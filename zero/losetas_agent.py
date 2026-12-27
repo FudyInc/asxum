@@ -27,7 +27,7 @@ import os
 import re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from . import consumo, planes
@@ -38,6 +38,7 @@ from .config import (LOSETASCHILE_AGENT, LOSETASCHILE_CIERRES_SIN_RESPUESTA, LOS
                      LOSETASCHILE_PRICE_ID_CONTRAESQUINA, LOSETASCHILE_PRICE_ID_CURVA,
                      LOSETASCHILE_PRICE_ID_EXTENSION, LOSETASCHILE_CATALOG_PDF_PRICES,
                      LOSETASCHILE_VALORES_EN_CATALOGO)
+from .losetas_budget import paver_order_to_quote
 from .losetas_calculo import calcular_bordes
 from .losetas_color import COLOR_CATALOG_IMAGE_PATH
 from .losetas_polls import FACTORY_ADDRESS, FACTORY_MAP_URL
@@ -59,11 +60,36 @@ PESO_KG = {"borde-recto-nariz-50x50": 15, "borde-ballena-50x40": 13,
            EXTENSION: 13}
 PASTELONES = sorted(LOSETASCHILE_PAVER_PRICE_IDS)
 
+# Ficha: el despacho es para pedidos sobre $200.000 en productos, también dentro de Santiago.
+COMPRA_MINIMA_DESPACHO = 200_000
+SIN_DESPACHO = ("El despacho es para pedidos sobre $200.000 en productos. "
+                "Este sería con retiro en fábrica.")
+
 ESQUEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["mensaje", "acciones"],
+    "required": ["mensaje", "acciones", "pedido"],
     "properties": {
+        "pedido": {
+            "type": "object",
+            "additionalProperties": False,
+            "description": "Lo que el chat ya dice del pedido actual, aunque falten datos. El sistema "
+                           "calcula el total con esto. Omite lo que no se sabe.",
+            "properties": {
+                "modelo": {"type": "string"},
+                "forma": {"type": "string", "enum": ["rectangular", "romana", "romana simple", "riñon", "otra"]},
+                "largo_m": {"type": "number"},
+                "ancho_m": {"type": "number"},
+                "corridas_extension": {"type": "integer"},
+                "m2": {"type": "number"},
+                "piezas": {"type": "array",
+                           "description": "Solo si pidió cantidades sueltas en vez de medidas",
+                           "items": {"type": "object", "additionalProperties": False,
+                                     "required": ["id", "cantidad"],
+                                     "properties": {"id": {"type": "string"},
+                                                    "cantidad": {"type": "integer"}}}},
+            },
+        },
         "mensaje": {"type": "string",
                     "description": "Texto para el cliente. Vacío si solo se deriva sin responder."},
         "acciones": {
@@ -115,12 +141,15 @@ Cómo escribes (así atiende el dueño, Diego):
 - Mientras no tenga presupuesto, termina con la pregunta del siguiente dato para cotizarle,
   en el segundo bloque, separada por una línea en blanco. Si ya tiene presupuesto o solo
   conversa, no conviertas cada respuesta en una pregunta.
-  Ejemplo si solo falta el destino para cotizar el despacho:
+  Cada pregunta debe servir para calcular o entregar este pedido. Si la respuesta no cambia
+  nada, no la hagas.
+  Ejemplo si pregunta por despacho y todavía no hay medidas:
   «Sí, hacemos despachos.
 
-  ¿Cuál sería su ubicación?»
+  ¿Cuáles son las medidas de su piscina?»
 - No repitas lo que acaba de decir. Si dio las medidas y falta la forma, basta
-  «¿Es rectangular o romana?». Si falta la entrega, «¿Necesita despacho o retira usted?».
+  «¿Es rectangular o romana?». Si falta la entrega y el pedido alcanza para despacho,
+  «¿Necesita despacho o retira usted?».
   «Perfecto» sirve al acordar algo, no como prefijo habitual. Evita «estimado» de rutina.
 - Nunca uses el nombre. Si solo saluda o si corresponde devolver el saludo, usa «SALUDO
   DE AHORA» en su propia línea. En plena conversación o ante una pregunta directa,
@@ -150,13 +179,31 @@ Cómo lees el chat:
 
 Solo para una cotización en curso, sin pedir datos ya conocidos:
 producto (bordes o pastelones) → catálogo → modelo que le interesó → medidas → si es
-rectangular o romana → si quiere solo el borde o también extensión → retiro o despacho (ubicación)
-→ color (con la gama) → presupuesto.
+rectangular o romana → si quiere solo el borde o también extensión → el sistema calcula el total →
+retiro o despacho (ubicación), solo si el total alcanza para despacho → presupuesto → color.
+
+Primero el pedido, después la entrega:
+- En «pedido» pon siempre lo que el chat ya dice (modelo, forma, medidas, m² o piezas sueltas
+  con el id de la lista de precios). El sistema calcula el total con eso.
+- Bajo $200.000 en productos no hay despacho. Una piscina chica puede no llegar: por ejemplo,
+  una de 5 x 2 con solo el borde. No lo supongas; lo calcula el sistema.
+- Antes de tener el pedido completo no preguntes comuna, ubicación, dirección ni despacho o
+  retiro. Si el cliente pregunta por despacho, contéstale y sigue con el dato del producto.
+- Si el sistema te avisa que no alcanza, no preguntes por la entrega: va con retiro en fábrica.
+- El color no cambia el precio: no lo esperes para el presupuesto. Si falta, usa la acción de
+  presupuesto igual; el sistema muestra los colores después de enviarlo.
+- Si ya hiciste una pregunta y el cliente habló de otra cosa, contesta eso y repite la pregunta
+  corta, sin volver a listar las opciones.
+- No preguntes con qué empresa de transporte enviarlo. Si el cliente nombra una, úsala. Si el
+  destino está fuera de nuestro rango y el pedido está completo, ya tienes lo necesario: usa la
+  acción de presupuesto con ese destino en «entrega» y explica en una frase que va por empresa
+  de transporte externa y que ese flete lo paga el cliente.
 
 Cómo responde Diego a lo típico:
 - «¿De dónde son?»: «Somos de Santiago» con la acción «ubicacion». La dirección de la
-  fábrica se manda una vez por chat. Si para cotizar falta saber dónde entregar, la pregunta
-  que sigue es «¿De qué comuna es usted, para ver si llegamos con nuestros despachos?».
+  fábrica se manda una vez por chat. Si el pedido ya está completo, alcanza para despacho y
+  falta saber dónde entregar, la pregunta que sigue es «¿De qué comuna es usted, para ver si
+  llegamos con nuestros despachos?».
 - «¿Qué borde me recomienda?»: «El recto con nariz es el que más se vende».
   Si pide comparar, el ballena es más levantado y más fácil de instalar. El recto es liso
   en su superficie. La elección es del cliente.
@@ -186,15 +233,17 @@ Qué haces según lo que pide (son ejemplos, no un guion):
   pastelones, el de pastelones.
 - Pregunta dónde están o la dirección: acción «ubicacion». El sistema agrega al final la
   dirección y el mapa; tú no escribas la dirección ni digas «nuestra fábrica está en».
-- Pregunta colores, o ya eligió modelo y falta el color: acción «gama_colores». La imagen
-  sale con tu «mensaje» como texto: si falta el color, pregunta cuál prefiere.
-- El mínimo de $200.000 para despacho menciónalo solo si el cliente pide despacho y el pedido
-  es chico (pocas piezas). Si no pidió despacho, no le digas que su pedido es para retiro. Una
-  piscina completa con bordes ya lo supera: no lo menciones.
+- Pregunta colores: acción «gama_colores». La imagen sale con tu «mensaje» como texto.
+- El mínimo de $200.000 para despacho menciónalo solo si el cliente pide despacho y el sistema
+  avisa que el pedido no alcanza. Si no pidió despacho, no le digas que su pedido es para
+  retiro. Si alcanza, no lo menciones.
+- Si el pedido no alcanza y el cliente insiste en despacho o dice que vive cerca de la fábrica,
+  deriva.
 - Si el chat ya muestra «POOLEDGE: Catálogo …» de ese producto, no lo mandes de nuevo salvo que
   el cliente lo pida.
 - Ya hay producto, modelo, forma y medidas de la piscina (bordes), o modelo y m²
-  (pastelones), más el color y si retira o necesita despacho: acción presupuesto_bordes o
+  (pastelones), más si retira o necesita despacho (si no alcanza para despacho, «retiro»):
+  acción presupuesto_bordes o
   presupuesto_pastelones con los datos. Úsala solo cuando el NUEVO MENSAJE entrega o cambia uno
   de esos datos, nunca para repetir un presupuesto que ya se hizo. El sistema calcula las piezas y el total y el equipo
   envía el presupuesto; tú no escribas cantidades ni totales. En «mensaje», una frase breve
@@ -268,7 +317,8 @@ def _turnos(history: List[Dict[str, Any]], limite: int) -> str:
 
 
 def _lista_precios(pricing: Dict[str, Any]) -> str:
-    return "\n".join(f"- {item.get('name') or item.get('id')}: ${round(item['unit_price']):,}".replace(",", ".")
+    return "\n".join(f"- {item.get('name') or item.get('id')} [id: {item.get('id')}]: "
+                     f"${round(item['unit_price']):,}".replace(",", ".")
                      for item in pricing.get("items", []) if item.get("unit_price"))
 
 
@@ -438,6 +488,113 @@ def presupuesto_pastelones(accion: Dict[str, Any], pricing: Dict[str, Any]) -> O
             "unit_price": unit, "price_id": price_id}
 
 
+def pedido_completo(pedido: Dict[str, Any]) -> bool:
+    """¿Están los datos del producto? La entrega y el color no cuentan."""
+    if pedido.get("piezas"):
+        return True
+    if not pedido.get("modelo"):
+        return False
+    return bool(pedido.get("m2") or (pedido.get("forma") and pedido.get("largo_m") and pedido.get("ancho_m")))
+
+
+def total_pedido(pedido: Dict[str, Any], pricing: Dict[str, Any]) -> Optional[int]:
+    """Total en productos de lo que el chat ya dice; None si falta algo o no se calcula solo."""
+    if pedido.get("piezas"):
+        lineas = [{"id": p.get("id"), "qty": p.get("cantidad")} for p in pedido["piezas"] if isinstance(p, dict)]
+        if not lineas or any(not isinstance(l["qty"], int) or l["qty"] <= 0 for l in lineas):
+            return None
+        quote = compute_quote(pricing, lineas)
+        return round(quote["total"]) if quote and not quote.get("unmatched") else None
+    if not pedido_completo(pedido):
+        return None
+    if pedido.get("m2"):
+        orden = presupuesto_pastelones(pedido, pricing)
+        quote = paver_order_to_quote(orden) if orden else None
+        return round(quote["total"]) if quote else None
+    calculo = presupuesto_bordes(pedido, pricing)
+    return round(calculo["quote"]["total"]) if calculo else None
+
+
+_PREGUNTA = re.compile(r"¿[^¿?]*\?")
+_PIDE_ENTREGA = re.compile(
+    r"\bdespacho\b[^?]{0,30}\bretir|\bretir\w*[^?]{0,60}\bdespach|\bnecesita\s+despacho\b"
+    r"|\bsu\s+(?:ubicaci[oó]n|direcci[oó]n)\b|\bqu[eé]\s+(?:comuna|ciudad)\b"
+    r"|\bdirecci[oó]n\s+de\s+(?:entrega|despacho)\b|\bd[oó]nde\b[^?]{0,30}\b(?:entreg|despach|env[ií])",
+    re.IGNORECASE)
+_PIDE_TRANSPORTISTA = re.compile(
+    r"\bempresas?\s+de\s+transportes?\b|\btransportistas?\b|\b(?:qu[eé]|cu[aá]l|alguna)\s+(?:empresa|agencia)\b"
+    r"|\bempresa\b[^?]{0,40}\b(?:env[ií]|flete|despach|transport)", re.IGNORECASE)
+_HABLA_DE_AGENCIA = re.compile(r"\b(?:agencia|transportistas?|varmont|empresas?\s+de\s+transportes?)\b", re.IGNORECASE)
+
+
+def _del_cliente(history: Optional[List[Dict[str, Any]]], message: str) -> str:
+    return " ".join([str(t.get("text") or "") for t in history or [] if t.get("role") == "lead"] + [message or ""])
+
+
+def preguntas_de_mas(salida: Dict[str, Any], pricing: Dict[str, Any],
+                     history: Optional[List[Dict[str, Any]]], message: str) -> List[str]:
+    """Preguntas que no sirven para este pedido (Diego, 2026-12-27: «por menos de 200.000 no
+    despachamos, por qué le preguntas por el despacho»). Se corrigen con un segundo intento."""
+    preguntas = " ".join(_PREGUNTA.findall(str(salida.get("mensaje") or "")))
+    pedido = salida.get("pedido") if isinstance(salida.get("pedido"), dict) else None
+    motivos = []
+    if pedido is not None and _PIDE_ENTREGA.search(preguntas):
+        total = total_pedido(pedido, pricing)
+        if total is not None and total < COMPRA_MINIMA_DESPACHO:
+            motivos.append(
+                "pregunta por la entrega, y el sistema calculó que este pedido no llega a $200.000 en "
+                "productos: va con retiro en fábrica. No preguntes despacho, comuna ni ubicación. Si el "
+                f"cliente pidió despacho, dile «{SIN_DESPACHO}». Sigue con lo que falte del producto; si no "
+                "falta nada, usa la acción de presupuesto con entrega «retiro», o «derivar» si son piezas sueltas")
+        elif not pedido_completo(pedido):
+            motivos.append("pregunta por la entrega antes de tener el pedido completo. Contesta lo que "
+                           "preguntó el cliente y pide el dato del producto que falta")
+    if _PIDE_TRANSPORTISTA.search(preguntas) and not _HABLA_DE_AGENCIA.search(_del_cliente(history, message)):
+        motivos.append("pregunta por la empresa de transporte; eso lo coordina el equipo. Si el pedido está "
+                       "completo y ya se sabe el destino, usa la acción de presupuesto con ese destino")
+    return motivos
+
+
+def _sin_preguntas_de_entrega(salida: Dict[str, Any], pricing: Dict[str, Any]) -> Dict[str, Any]:
+    """Red de seguridad si el segundo intento insiste: bajo el mínimo, la pregunta no sale."""
+    pedido = salida.get("pedido") if isinstance(salida.get("pedido"), dict) else {}
+    total = total_pedido(pedido, pricing)
+    if total is None or total >= COMPRA_MINIMA_DESPACHO:
+        return salida
+    texto = _PREGUNTA.sub(lambda m: "" if _PIDE_ENTREGA.search(m.group(0)) else m.group(0),
+                          str(salida.get("mensaje") or ""))
+    texto = "\n\n".join(p.strip() for p in re.split(r"\n\s*\n", texto) if p.strip())
+    return {**salida, "mensaje": texto or SIN_DESPACHO}
+
+
+def _sin_pregunta_de_transportista(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]],
+                                   message: str) -> Dict[str, Any]:
+    """Red de seguridad: si el segundo intento insiste, esa pregunta tampoco sale."""
+    mensaje = str(salida.get("mensaje") or "")
+    if (not any(_PIDE_TRANSPORTISTA.search(p) for p in _PREGUNTA.findall(mensaje)) or
+            _HABLA_DE_AGENCIA.search(_del_cliente(history, message))):
+        return salida
+    texto = _PREGUNTA.sub(lambda m: "" if _PIDE_TRANSPORTISTA.search(m.group(0)) else m.group(0), mensaje)
+    texto = "\n\n".join(p.strip() for p in re.split(r"\n\s*\n", texto) if p.strip())
+    acciones = list(salida.get("acciones") or [])
+    if not any(str(a.get("tipo")).startswith("presupuesto_") or a.get("tipo") == "derivar"
+               for a in acciones if isinstance(a, dict)):
+        # Sin la pregunta el chat quedaría detenido: que lo vea el equipo.
+        acciones.append({"tipo": "derivar", "motivo": "Envío por empresa de transporte: coordinar con el cliente"})
+    return {**salida, "mensaje": texto, "acciones": acciones}
+
+
+def _retiro_bajo_minimo(accion: Dict[str, Any], pricing: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[str]]:
+    """Bajo el mínimo la entrega es retiro, la escriba o no el modelo. Devuelve además el
+    destino que había pedido el cliente, para que el equipo lo vea."""
+    total = total_pedido(accion, pricing)
+    if total is None or total >= COMPRA_MINIMA_DESPACHO:
+        return accion, None
+    pedida = " ".join(str(accion.get("entrega") or "").split())
+    destino = pedida if pedida and not pedida.casefold().startswith("retiro") else None
+    return {**accion, "entrega": "retiro"}, destino
+
+
 def _entrega(accion: Dict[str, Any]) -> Optional[str]:
     entrega = " ".join(str(accion.get("entrega") or "").split())
     if not entrega:
@@ -588,14 +745,17 @@ def responder(message: str, history: List[Dict[str, Any]], *, knowledge: str, pr
         problemas = revisar_respuesta(str(salida.get("mensaje") or ""), knowledge=knowledge,
                                       pricing=pricing, nombres=nombres)
         larga = demasiado_larga(str(salida.get("mensaje") or ""))
-        if problemas or larga:
+        de_mas = preguntas_de_mas(salida, pricing, history, message)
+        if problemas or larga or de_mas:
             # El largo pide una versión más corta, pero no bloquea: el segundo intento sale
             # aunque siga largo. Los demás problemas sí bloquean.
-            motivos = problemas + (["es demasiado larga. Responde solo lo pedido, sin relleno. "
+            motivos = problemas + de_mas + (["es demasiado larga. Responde solo lo pedido, sin relleno. "
                                     "Separa las ideas con una línea en blanco"] if larga else [])
             salida = _sin_etiqueta_saludo(
                 llamar(system, user + "\n\nTU RESPUESTA ANTERIOR NO SE PUEDE ENVIAR: " +
                        "; ".join(motivos) + ". Corrígela."), saludo)
+            salida = _sin_preguntas_de_entrega(salida, pricing)
+            salida = _sin_pregunta_de_transportista(salida, history, message)
             problemas = revisar_respuesta(str(salida.get("mensaje") or ""), knowledge=knowledge,
                                           pricing=pricing, nombres=nombres)
     except Exception as exc:  # el cliente no recibe nada; el equipo lo ve en Atención
@@ -616,7 +776,6 @@ def responder(message: str, history: List[Dict[str, Any]], *, knowledge: str, pr
     return _a_res(salida, pricing, history, message)
 
 
-COMPRA_MINIMA_REGIONES = 200_000  # ficha v10: compra mínima para despacho a regiones
 _MINIMO = re.compile(r"compra\s+m[ií]nima|m[ií]nimo\s+de\s+compra", re.IGNORECASE)
 
 _CATALOGO_ENVIADO = {"catalogo_bordes": "Catálogo Bordes de Piscina",
@@ -624,6 +783,8 @@ _CATALOGO_ENVIADO = {"catalogo_bordes": "Catálogo Bordes de Piscina",
 
 
 _PASTELONES = re.compile(r"\bpastel[oó]n(?:es)?\b|\b40\s*x\s*40\b|\bdeck\b|\bterraza\b", re.IGNORECASE)
+
+
 _CATALOGO_ACCION = re.compile(r"presupuesto_|derivar")
 
 
@@ -631,8 +792,8 @@ def _catalogo_pronto(acciones: List[Dict[str, Any]], enviados: set, history: Lis
                      message: str) -> List[Dict[str, Any]]:
     """El catálogo va lo antes posible, siempre (Diego, 2026-12-19: «dale lo más pronto
     posible siempre el catálogo»). Si en el chat todavía no salió ninguno, se agrega a esta
-    respuesta aunque el modelo no lo pida. No se agrega con un presupuesto ni una derivación,
-    que tienen su propio camino."""
+    respuesta aunque el modelo no lo pida. No se agrega con una derivación, ni con un
+    presupuesto hasta saber que se pudo calcular (lo decide `_a_res`)."""
     tipos = {str(a.get("tipo")) for a in acciones}
     if tipos & set(_CATALOGO_ENVIADO) or any(_CATALOGO_ACCION.match(t) for t in tipos):
         return acciones
@@ -714,7 +875,11 @@ def _a_res(salida: Dict[str, Any], pricing: Dict[str, Any],
     res: Dict[str, Any] = {"intent": "general", "agent_led": True}
     derivar = next((a for a in acciones if a.get("tipo") == "derivar"), None)
 
+    destino = None
     for accion in acciones:
+        if str(accion.get("tipo")).startswith("presupuesto_"):
+            accion, pedido_a = _retiro_bajo_minimo(accion, pricing)
+            destino = destino or pedido_a
         if accion.get("tipo") == "presupuesto_bordes":
             calculo = presupuesto_bordes(accion, pricing)
             if calculo is None:
@@ -728,9 +893,22 @@ def _a_res(salida: Dict[str, Any], pricing: Dict[str, Any],
                 derivar = derivar or {"motivo": "Datos de presupuesto de pastelones incompletos"}
                 continue
             res.update(intent="pricing", paver_order=pedido)
+    if (res.get("quote") or res.get("paver_order")) and derivar is None:
+        # Un pedido chico puede completarse en el primer mensaje: el catálogo va igual.
+        sin_presupuesto = [a for a in acciones if not str(a.get("tipo")).startswith("presupuesto_")]
+        tipos = [str(a.get("tipo")) for a in _catalogo_pronto(sin_presupuesto, enviados, history or [], message)]
 
+    if destino:
+        if res.get("quote"):
+            res["quote"]["review_notes"].append(
+                f"El cliente pidió despacho a {destino[:120]}; no llega al mínimo de $200.000.")
+        else:
+            derivar = derivar or {"motivo": "Pidió despacho y el pedido no llega al mínimo de $200.000"}
+        ya_dicho = any("200.000" in texto for texto in enviados)
+        if "200.000" not in reply and not ya_dicho:
+            reply = "\n\n".join(p for p in (SIN_DESPACHO, reply) if p)
     total = (res.get("quote") or {}).get("total") or 0
-    if total >= COMPRA_MINIMA_REGIONES and _MINIMO.search(reply):
+    if total >= COMPRA_MINIMA_DESPACHO and _MINIMO.search(reply):
         # Diego, 2026-11-21: si el pedido ya supera el mínimo, decirlo sobra.
         reply = "\n\n".join(p for p in (
             " ".join(f for f in re.split(r"(?<=[.!?])\s+", parrafo) if not _MINIMO.search(f))
