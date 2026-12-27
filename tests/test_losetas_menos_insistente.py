@@ -86,3 +86,25 @@ class RomanaTest(unittest.TestCase):
         res, _ = correr({"mensaje": self.LISTA, "pedido": self.ROMANA}, mensaje="No, otro",
                         historial=h({"role": "agent", "text": RECOMIENDA_ROMANA}))
         self.assertEqual(res["reply"], self.LISTA)
+
+
+class MedidasPrimeroTest(unittest.TestCase):
+    MEDIDAS = "¿Cuáles son las medidas de su piscina?"
+    MODELO = "¿Qué modelo de borde le interesó?\n\n• Borde ballena 50x40"
+
+    def test_cambia_cualquier_otra_pregunta_sin_segunda_llamada(self):
+        for otra in (self.MODELO, "¿Es rectangular o romana?", "¿De qué comuna es usted?"):
+            res, llamadas = correr({"mensaje": "Sí, despachamos.\n\n" + otra, "pedido": {}},
+                                   mensaje="Quiero bordes, despachan?", historial=[{"role": "lead", "text": "Hola"}])
+            self.assertEqual(res["reply"], "Sí, despachamos.\n\n" + self.MEDIDAS)
+            self.assertEqual(len(llamadas), 1)
+
+    def test_no_toca_pastelones_ni_piezas_sueltas_ni_medidas_ya_dadas(self):
+        for texto in ("Quiero pastelones", "Necesito 4 esquinas", "Es de 7 x 3,5"):
+            res, _ = correr({"mensaje": self.MODELO, "pedido": {}}, mensaje=texto)
+            self.assertEqual(res["reply"], self.MODELO, texto)
+
+    def test_si_no_tiene_las_medidas_no_insiste(self):
+        res, _ = correr({"mensaje": "¿Es rectangular o romana?", "pedido": {}}, mensaje="No las tengo",
+                        historial=h({"role": "agent", "text": self.MEDIDAS}))
+        self.assertEqual(res["reply"], "¿Es rectangular o romana?")

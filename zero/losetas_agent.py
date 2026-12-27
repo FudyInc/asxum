@@ -182,8 +182,8 @@ Cómo lees el chat:
   «Disculpe la demora.» en la misma línea que la primera respuesta.
 
 Solo para una cotización en curso, sin pedir datos ya conocidos:
-producto (bordes o pastelones) → catálogo → modelo que le interesó → medidas → si es
-rectangular o romana → si quiere solo el borde o también extensión → el sistema calcula el total →
+producto (bordes o pastelones) → catálogo → medidas de la piscina, siempre lo primero → si es
+rectangular o romana → modelo (en romana, recomienda el ballena) → si quiere solo el borde o también extensión → el sistema calcula el total →
 retiro o despacho (ubicación), solo si el total alcanza para despacho → presupuesto → color.
 
 Primero el pedido, después la entrega:
@@ -599,7 +599,7 @@ _CONSULTA = re.compile(
 # Mismo dato preguntado con otras palabras. La ubicación va aparte de «¿despacho o retiro?».
 _TEMAS = {tema: re.compile(patron, re.IGNORECASE) for tema, patron in {
     "modelo": r"\bmodelo\b|\bcu[aá]l\s+(?:borde\s+)?(?:le|prefiere)\b",
-    "medidas": r"\bmedidas?\b|\bmide\b",
+    "medidas": r"\bmedidas?\b|\bmide\b|\blargo\b",
     "forma": r"\brectangular\b|\bromana\b",
     "extension": r"\bextensi[oó]n\b",
     "entrega": r"\bretir",
@@ -627,6 +627,37 @@ def _con_aire(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]], m
     texto = "\n".join(l for l in _PREGUNTA.sub("", mensaje).splitlines() if not l.strip().startswith("•"))
     texto = "\n\n".join(p.strip() for p in re.split(r"\n\s*\n", texto) if re.search(r"\w", p))
     return {**salida, "mensaje": texto} if texto else salida
+
+
+_CON_MEDIDAS = re.compile(r"\d\s*(?:m|mt|mts|metros?)?\.?\s*(?:x|×|\*|por)\s*\d", re.IGNORECASE)
+_PIEZAS_SUELTAS = re.compile(r"\besquin|\bextensi[oó]n|\bpiezas?\b|\bunidades\b|\bpalmetas?\b|\b\d+\s+bordes?\b", re.IGNORECASE)
+
+
+def _medidas_primero(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]], message: str) -> Dict[str, Any]:
+    """La primera pregunta de una piscina es siempre por sus medidas (Diego, 2026-12-27). Si el
+    modelo pregunta antes otra cosa, el código la cambia, sin otra llamada."""
+    pedido = salida.get("pedido")
+    mensaje = str(salida.get("mensaje") or "")
+    temas = _temas(mensaje)
+    if not isinstance(pedido, dict) or not temas or "medidas" in temas:
+        return salida
+    cliente = _del_cliente(history, message)
+    if (any(pedido.get(k) for k in ("largo_m", "ancho_m", "m2", "piezas")) or _CON_MEDIDAS.search(cliente) or
+            _PASTELONES.search(cliente) or _PIEZAS_SUELTAS.search(cliente)):
+        return salida
+    previos = [str(t.get("text") or "") for t in history or [] if t.get("role") != "lead"][-3:]
+    if re.search(r"\bno\b", message or "", re.IGNORECASE) and any("medidas" in _temas(p) for p in previos):
+        return salida  # dijo que no las tiene: no se le insiste
+    texto = _PREGUNTA.sub(lambda m: "" if _temas(m.group(0)) else m.group(0), mensaje)
+    texto = "\n".join(l for l in texto.splitlines() if not l.strip().startswith("•"))
+    texto = "\n\n".join(p.strip() for p in re.split(r"\n\s*\n", texto) if re.search(r"\w", p))
+    return {**salida, "mensaje": "\n\n".join(p for p in (texto, LOSETASCHILE_SALUDO_ANUNCIO_PREGUNTA) if p)}
+
+
+def _afina_preguntas(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]], message: str) -> Dict[str, Any]:
+    """Una pregunta útil o ninguna, resuelto en código para no pagar otra llamada."""
+    salida = _con_aire(_medidas_primero(salida, history, message), history, message)
+    return _recomienda_en_romana(salida, history)
 
 
 RECOMIENDA_ROMANA = ("Para una piscina romana le recomiendo el borde ballena, es más fácil de instalar."
@@ -807,8 +838,7 @@ def responder(message: str, history: List[Dict[str, Any]], *, knowledge: str, pr
             f"{_CORTE_CACHE} «{saludo}»\n"
             f"NUEVO MENSAJE DEL CLIENTE ({hoy}):\n{message}")
     try:
-        salida = _con_aire(_sin_etiqueta_saludo(llamar(system, user), saludo), history, message)
-        salida = _recomienda_en_romana(salida, history)
+        salida = _afina_preguntas(_sin_etiqueta_saludo(llamar(system, user), saludo), history, message)
         problemas = revisar_respuesta(str(salida.get("mensaje") or ""), knowledge=knowledge,
                                       pricing=pricing, nombres=nombres)
         larga = demasiado_larga(str(salida.get("mensaje") or ""))
@@ -821,7 +851,7 @@ def responder(message: str, history: List[Dict[str, Any]], *, knowledge: str, pr
             salida = _sin_etiqueta_saludo(
                 llamar(system, user + "\n\nTU RESPUESTA ANTERIOR NO SE PUEDE ENVIAR: " +
                        "; ".join(motivos) + ". Corrígela."), saludo)
-            salida = _recomienda_en_romana(_con_aire(salida, history, message), history)
+            salida = _afina_preguntas(salida, history, message)
             salida = _sin_preguntas_de_entrega(salida, pricing)
             salida = _sin_pregunta_de_transportista(salida, history, message)
             problemas = revisar_respuesta(str(salida.get("mensaje") or ""), knowledge=knowledge,
