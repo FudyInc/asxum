@@ -141,6 +141,10 @@ Cómo escribes (así atiende el dueño, Diego):
 - Mientras no tenga presupuesto, termina con la pregunta del siguiente dato para cotizarle,
   en el segundo bloque, separada por una línea en blanco. Si ya tiene presupuesto o solo
   conversa, no conviertas cada respuesta en una pregunta.
+  Dale aire al cliente. Si pide ver algo (catálogo, fotos, colores), mándaselo y termina ahí:
+  «En el catálogo salen las fotos de cada borde, se lo dejo de nuevo por aquí.», sin «¿cuál le
+  gusta más?» detrás. Muchos no han abierto el catálogo; no des por hecho que lo revisó. Esto
+  manda sobre cualquier pauta de cerrar con una pregunta.
   Cada pregunta debe servir para calcular o entregar este pedido. Si la respuesta no cambia
   nada, no la hagas.
   Ejemplo si pregunta por despacho y todavía no hay medidas:
@@ -178,8 +182,8 @@ Cómo lees el chat:
   «Disculpe la demora.» en la misma línea que la primera respuesta.
 
 Solo para una cotización en curso, sin pedir datos ya conocidos:
-producto (bordes o pastelones) → catálogo → modelo que le interesó → medidas → si es
-rectangular o romana → si quiere solo el borde o también extensión → el sistema calcula el total →
+producto (bordes o pastelones) → catálogo → medidas de la piscina, siempre lo primero → si es
+rectangular o romana → modelo (en romana, recomienda el ballena) → si quiere solo el borde o también extensión → el sistema calcula el total →
 retiro o despacho (ubicación), solo si el total alcanza para despacho → presupuesto → color.
 
 Primero el pedido, después la entrega:
@@ -192,8 +196,8 @@ Primero el pedido, después la entrega:
 - Si el sistema te avisa que no alcanza, no preguntes por la entrega: va con retiro en fábrica.
 - El color no cambia el precio: no lo esperes para el presupuesto. Si falta, usa la acción de
   presupuesto igual; el sistema muestra los colores después de enviarlo.
-- Si ya hiciste una pregunta y el cliente habló de otra cosa, contesta eso y repite la pregunta
-  corta, sin volver a listar las opciones.
+- Si ya hiciste una pregunta y el cliente habló de otra cosa, contesta solo eso. No repitas la
+  pregunta: ya la vio y la responde cuando pueda.
 - No preguntes con qué empresa de transporte enviarlo. Si el cliente nombra una, úsala. Si el
   destino está fuera de nuestro rango y el pedido está completo, ya tienes lo necesario: usa la
   acción de presupuesto con ese destino en «entrega» y explica en una frase que va por empresa
@@ -204,7 +208,11 @@ Cómo responde Diego a lo típico:
   fábrica se manda una vez por chat. Si el pedido ya está completo, alcanza para despacho y
   falta saber dónde entregar, la pregunta que sigue es «¿De qué comuna es usted, para ver si
   llegamos con nuestros despachos?».
-- «¿Qué borde me recomienda?»: «El recto con nariz es el que más se vende».
+- Piscina romana y todavía sin modelo: no preguntes cuál le gusta ni listes los modelos.
+  Recomienda el borde ballena 50x40, que es más fácil de instalar ahí, y pregunta si se lo cotiza
+  con ese. Si el cliente ya eligió otro modelo, respétalo y sigue. Usa lo que ya sabes del chat
+  para proponer; no preguntes lo que puedes deducir.
+- «¿Qué borde me recomienda?»: «El recto con nariz es el que más se vende» (en romana, el ballena).
   Si pide comparar, el ballena es más levantado y más fácil de instalar. El recto es liso
   en su superficie. La elección es del cliente.
 - Catálogo: va en tu primera respuesta del chat (bordes, o pastelones si habla de eso). Si
@@ -584,6 +592,95 @@ def _sin_pregunta_de_transportista(salida: Dict[str, Any], history: Optional[Lis
     return {**salida, "mensaje": texto, "acciones": acciones}
 
 
+_PIDE_VER = re.compile(r"\bcat[aá]logos?\b|\bfotos?\b|\bfotograf[ií]as?\b|\bim[aá]gen(?:es)?\b|\bvideos?\b", re.IGNORECASE)
+_CONSULTA = re.compile(
+    r"\?|^\W*(?:y\s+)?(?:cu[aá]nt[oa]s?|cu[aá]l(?:es)?|qu[eé]|c[oó]mo|d[oó]nde|cu[aá]ndo|puede[ns]?|tienen?|hacen|despachan|env[ií]an)\b",
+    re.IGNORECASE)
+# Mismo dato preguntado con otras palabras. La ubicación va aparte de «¿despacho o retiro?».
+_TEMAS = {tema: re.compile(patron, re.IGNORECASE) for tema, patron in {
+    "modelo": r"\bmodelo\b|\bcu[aá]l\s+(?:borde\s+)?(?:le|prefiere)\b",
+    "medidas": r"\bmedidas?\b|\bmide\b|\blargo\b",
+    "forma": r"\brectangular\b|\bromana\b",
+    "extension": r"\bextensi[oó]n\b",
+    "entrega": r"\bretir",
+    "ubicacion": r"\bubicaci[oó]n\b|\bcomuna\b|\bdirecci[oó]n\b",
+    "color": r"\bcolor\b"}.items()}
+
+
+def _temas(texto: str) -> set:
+    preguntas = " ".join(_PREGUNTA.findall(texto or ""))
+    return {tema for tema, patron in _TEMAS.items() if patron.search(preguntas)}
+
+
+def _con_aire(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]], message: str) -> Dict[str, Any]:
+    """Quita la pregunta que persigue al cliente (Diego, 2026-12-27: «dale aire a la conversación,
+    es demasiado encima»): cuando pidió ver algo, o cuando consultó otra cosa sin contestar lo que
+    ya se le preguntó. Se hace en código, sin otra llamada al modelo."""
+    mensaje = str(salida.get("mensaje") or "")
+    previos = [str(t.get("text") or "") for t in history or [] if t.get("role") != "lead"]
+    if not previos or not _PREGUNTA.search(mensaje):
+        return salida  # la primera respuesta sí lleva su pregunta
+    ultima = next((p for p in reversed(previos[-3:]) if _PREGUNTA.search(p)), "")
+    repetida = bool(_CONSULTA.search(message or "") and _temas(mensaje) & _temas(ultima))
+    if not repetida and not _PIDE_VER.search(message or ""):
+        return salida
+    texto = "\n".join(l for l in _PREGUNTA.sub("", mensaje).splitlines() if not l.strip().startswith("•"))
+    texto = "\n\n".join(p.strip() for p in re.split(r"\n\s*\n", texto) if re.search(r"\w", p))
+    return {**salida, "mensaje": texto} if texto else salida
+
+
+_CON_MEDIDAS = re.compile(r"\d\s*(?:m|mt|mts|metros?)?\.?\s*(?:x|×|\*|por)\s*\d", re.IGNORECASE)
+_PIEZAS_SUELTAS = re.compile(r"\besquin|\bextensi[oó]n|\bpiezas?\b|\bunidades\b|\bpalmetas?\b|\b\d+\s+bordes?\b", re.IGNORECASE)
+
+
+def _medidas_primero(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]], message: str) -> Dict[str, Any]:
+    """La primera pregunta de una piscina es siempre por sus medidas (Diego, 2026-12-27). Si el
+    modelo pregunta antes otra cosa, el código la cambia, sin otra llamada."""
+    pedido = salida.get("pedido")
+    mensaje = str(salida.get("mensaje") or "")
+    temas = _temas(mensaje)
+    if not isinstance(pedido, dict) or not temas or "medidas" in temas:
+        return salida
+    cliente = _del_cliente(history, message)
+    if (any(pedido.get(k) for k in ("largo_m", "ancho_m", "m2", "piezas")) or _CON_MEDIDAS.search(cliente) or
+            _PASTELONES.search(cliente) or _PIEZAS_SUELTAS.search(cliente)):
+        return salida
+    previos = [str(t.get("text") or "") for t in history or [] if t.get("role") != "lead"][-3:]
+    if re.search(r"\bno\b", message or "", re.IGNORECASE) and any("medidas" in _temas(p) for p in previos):
+        return salida  # dijo que no las tiene: no se le insiste
+    texto = _PREGUNTA.sub(lambda m: "" if _temas(m.group(0)) else m.group(0), mensaje)
+    texto = "\n".join(l for l in texto.splitlines() if not l.strip().startswith("•"))
+    texto = "\n\n".join(p.strip() for p in re.split(r"\n\s*\n", texto) if re.search(r"\w", p))
+    return {**salida, "mensaje": "\n\n".join(p for p in (texto, LOSETASCHILE_SALUDO_ANUNCIO_PREGUNTA) if p)}
+
+
+def _afina_preguntas(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]], message: str) -> Dict[str, Any]:
+    """Una pregunta útil o ninguna, resuelto en código para no pagar otra llamada."""
+    salida = _con_aire(_medidas_primero(salida, history, message), history, message)
+    return _recomienda_en_romana(salida, history)
+
+
+RECOMIENDA_ROMANA = ("Para una piscina romana le recomiendo el borde ballena, es más fácil de instalar."
+                     "\n\n¿Se lo cotizo con ese?")
+
+
+def _recomienda_en_romana(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """Romana sin modelo elegido: se ofrece el ballena, no la lista (Diego, 2026-12-27)."""
+    pedido = salida.get("pedido") if isinstance(salida.get("pedido"), dict) else {}
+    mensaje = str(salida.get("mensaje") or "")
+    if (not str(pedido.get("forma") or "").casefold().startswith("romana") or pedido.get("modelo") or
+            "modelo" not in _temas(mensaje)):
+        return salida
+    if any("recomiendo el borde ballena" in str(t.get("text") or "") for t in history or []):
+        return salida  # ya se ofreció y el cliente quiere comparar
+    texto = _PREGUNTA.sub(lambda m: "" if "modelo" in _temas(m.group(0)) else m.group(0), mensaje)
+    if "ballena" in "\n".join(l for l in texto.splitlines() if not l.strip().startswith("•")).casefold():
+        return salida  # el modelo ya lo recomendó con sus palabras
+    texto = "\n".join(l for l in texto.splitlines() if not l.strip().startswith("•"))
+    texto = "\n\n".join(p.strip() for p in re.split(r"\n\s*\n", texto) if re.search(r"\w", p))
+    return {**salida, "mensaje": "\n\n".join(p for p in (texto, RECOMIENDA_ROMANA) if p)}
+
+
 def _retiro_bajo_minimo(accion: Dict[str, Any], pricing: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[str]]:
     """Bajo el mínimo la entrega es retiro, la escriba o no el modelo. Devuelve además el
     destino que había pedido el cliente, para que el equipo lo vea."""
@@ -741,7 +838,7 @@ def responder(message: str, history: List[Dict[str, Any]], *, knowledge: str, pr
             f"{_CORTE_CACHE} «{saludo}»\n"
             f"NUEVO MENSAJE DEL CLIENTE ({hoy}):\n{message}")
     try:
-        salida = _sin_etiqueta_saludo(llamar(system, user), saludo)
+        salida = _afina_preguntas(_sin_etiqueta_saludo(llamar(system, user), saludo), history, message)
         problemas = revisar_respuesta(str(salida.get("mensaje") or ""), knowledge=knowledge,
                                       pricing=pricing, nombres=nombres)
         larga = demasiado_larga(str(salida.get("mensaje") or ""))
@@ -754,6 +851,7 @@ def responder(message: str, history: List[Dict[str, Any]], *, knowledge: str, pr
             salida = _sin_etiqueta_saludo(
                 llamar(system, user + "\n\nTU RESPUESTA ANTERIOR NO SE PUEDE ENVIAR: " +
                        "; ".join(motivos) + ". Corrígela."), saludo)
+            salida = _afina_preguntas(salida, history, message)
             salida = _sin_preguntas_de_entrega(salida, pricing)
             salida = _sin_pregunta_de_transportista(salida, history, message)
             problemas = revisar_respuesta(str(salida.get("mensaje") or ""), knowledge=knowledge,
@@ -785,6 +883,10 @@ _CATALOGO_ENVIADO = {"catalogo_bordes": "Catálogo Bordes de Piscina",
 _PASTELONES = re.compile(r"\bpastel[oó]n(?:es)?\b|\b40\s*x\s*40\b|\bdeck\b|\bterraza\b", re.IGNORECASE)
 
 
+# «Se lo dejo por aquí», no «el catálogo que le envié».
+_PROMETE_CATALOGO = re.compile(
+    r"\bcat[aá]logo\b[^.?!]{0,80}\bse\s+lo\s+(?:dejo|env[ií]o|mando|comparto|adjunto)\b"
+    r"|\b(?:le|se\s+lo)\s+(?:dejo|env[ií]o|mando|comparto|adjunto)\b[^.?!]{0,40}\bcat[aá]logo\b", re.IGNORECASE)
 _CATALOGO_ACCION = re.compile(r"presupuesto_|derivar")
 
 
@@ -864,8 +966,15 @@ def _a_res(salida: Dict[str, Any], pricing: Dict[str, Any],
     acciones = [a for a in salida.get("acciones") or [] if isinstance(a, dict)]
     enviados = {str(t.get("text") or "").strip() for t in (history or [])[-40:]
                 if t.get("role") != "lead"}
-    pide_catalogo = re.search(r"cat[aá]logo", message or "", re.IGNORECASE)
-    # El mismo catálogo dos veces en un chat aburre; se repite solo si el cliente lo pide.
+    # El mismo catálogo dos veces en un chat aburre; se repite solo si el cliente lo pide, también
+    # como «fotos de cada borde», o si el mensaje dice que va de nuevo.
+    promete = bool(_PROMETE_CATALOGO.search(reply))
+    pide_catalogo = promete or _PIDE_VER.search(message or "")
+    if promete and not any(str(a.get("tipo")) in _CATALOGO_ENVIADO for a in acciones):
+        leido = " ".join([str(t.get("text") or "") for t in history or []] + [message or ""])
+        acciones.append({"tipo": "catalogo_pastelones" if _PASTELONES.search(message or "") or
+                         (_CATALOGO_ENVIADO["catalogo_pastelones"] in leido and
+                          _CATALOGO_ENVIADO["catalogo_bordes"] not in leido) else "catalogo_bordes"})
     acciones = [a for a in acciones if pide_catalogo or
                 _CATALOGO_ENVIADO.get(str(a.get("tipo"))) not in enviados]
     if LOSETASCHILE_VALORES_EN_CATALOGO in reply:

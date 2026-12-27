@@ -72,7 +72,7 @@ class PreguntaEntregaTest(unittest.TestCase):
             {"mensaje": "Sí, despachamos.\n\n¿De qué comuna es usted?", "acciones": [], "pedido": {}},
             {"mensaje": "Sí, despachamos.\n\n¿Cuáles son las medidas de su piscina?", "acciones": [],
              "pedido": {}}, mensaje="¿Envían a regiones?")
-        self.assertEqual(len(llamadas), 2)
+        self.assertEqual(len(llamadas), 1)  # el código la cambia por las medidas, sin segundo intento
         self.assertIn("medidas", res["reply"])
 
     def test_forma_que_no_se_calcula_sola_puede_preguntar(self):
