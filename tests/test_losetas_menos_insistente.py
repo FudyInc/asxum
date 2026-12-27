@@ -2,6 +2,7 @@
 import unittest
 
 from tests.test_losetas_preguntas_de_mas import correr
+from zero.losetas_agent import RECOMIENDA_ROMANA
 
 FOTOS = "En el catálogo salen las fotos de cada borde, se lo dejo de nuevo por aquí."
 CAT = {"role": "agent", "text": "Catálogo Bordes de Piscina"}
@@ -57,3 +58,31 @@ class AireTest(unittest.TestCase):
         res, _ = correr({"mensaje": "Los valores están en el catálogo que le envié."}, mensaje="¿Y el valor?",
                         historial=h())
         self.assertNotIn("catalog_document", res)
+
+
+class RomanaTest(unittest.TestCase):
+    FORMA = {"role": "agent", "text": "¿Cuál se parece a la suya?"}
+    ROMANA = {"forma": "romana", "largo_m": 7, "ancho_m": 3.5}
+    LISTA = "¿Qué modelo de borde le gustó?\n\n• Borde recto con nariz 50x50\n• Borde ballena 50x40"
+
+    def test_ofrece_ballena_en_vez_de_la_lista(self):
+        res, llamadas = correr({"mensaje": self.LISTA, "pedido": self.ROMANA}, mensaje="La romana",
+                               historial=h(self.FORMA))
+        self.assertEqual(res["reply"], RECOMIENDA_ROMANA)
+        self.assertEqual(len(llamadas), 1)
+
+    def test_respeta_el_modelo_que_eligio_el_cliente(self):
+        pedido = {**self.ROMANA, "modelo": "Borde recto con nariz 50x50"}
+        res, _ = correr({"mensaje": "¿Necesita despacho o retira usted?", "pedido": pedido},
+                        mensaje="Borde nariz recto", historial=h(self.FORMA))
+        self.assertEqual(res["reply"], "¿Necesita despacho o retira usted?")
+
+    def test_rectangular_sigue_preguntando_el_modelo(self):
+        res, _ = correr({"mensaje": self.LISTA, "pedido": {**self.ROMANA, "forma": "rectangular"}},
+                        mensaje="Rectangular", historial=h(self.FORMA))
+        self.assertEqual(res["reply"], self.LISTA)
+
+    def test_no_recomienda_dos_veces(self):
+        res, _ = correr({"mensaje": self.LISTA, "pedido": self.ROMANA}, mensaje="No, otro",
+                        historial=h({"role": "agent", "text": RECOMIENDA_ROMANA}))
+        self.assertEqual(res["reply"], self.LISTA)

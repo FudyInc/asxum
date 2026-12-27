@@ -208,7 +208,11 @@ Cómo responde Diego a lo típico:
   fábrica se manda una vez por chat. Si el pedido ya está completo, alcanza para despacho y
   falta saber dónde entregar, la pregunta que sigue es «¿De qué comuna es usted, para ver si
   llegamos con nuestros despachos?».
-- «¿Qué borde me recomienda?»: «El recto con nariz es el que más se vende».
+- Piscina romana y todavía sin modelo: no preguntes cuál le gusta ni listes los modelos.
+  Recomienda el borde ballena 50x40, que es más fácil de instalar ahí, y pregunta si se lo cotiza
+  con ese. Si el cliente ya eligió otro modelo, respétalo y sigue. Usa lo que ya sabes del chat
+  para proponer; no preguntes lo que puedes deducir.
+- «¿Qué borde me recomienda?»: «El recto con nariz es el que más se vende» (en romana, el ballena).
   Si pide comparar, el ballena es más levantado y más fácil de instalar. El recto es liso
   en su superficie. La elección es del cliente.
 - Catálogo: va en tu primera respuesta del chat (bordes, o pastelones si habla de eso). Si
@@ -625,6 +629,27 @@ def _con_aire(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]], m
     return {**salida, "mensaje": texto} if texto else salida
 
 
+RECOMIENDA_ROMANA = ("Para una piscina romana le recomiendo el borde ballena, es más fácil de instalar."
+                     "\n\n¿Se lo cotizo con ese?")
+
+
+def _recomienda_en_romana(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """Romana sin modelo elegido: se ofrece el ballena, no la lista (Diego, 2026-12-27)."""
+    pedido = salida.get("pedido") if isinstance(salida.get("pedido"), dict) else {}
+    mensaje = str(salida.get("mensaje") or "")
+    if (not str(pedido.get("forma") or "").casefold().startswith("romana") or pedido.get("modelo") or
+            "modelo" not in _temas(mensaje)):
+        return salida
+    if any("recomiendo el borde ballena" in str(t.get("text") or "") for t in history or []):
+        return salida  # ya se ofreció y el cliente quiere comparar
+    texto = _PREGUNTA.sub(lambda m: "" if "modelo" in _temas(m.group(0)) else m.group(0), mensaje)
+    if "ballena" in "\n".join(l for l in texto.splitlines() if not l.strip().startswith("•")).casefold():
+        return salida  # el modelo ya lo recomendó con sus palabras
+    texto = "\n".join(l for l in texto.splitlines() if not l.strip().startswith("•"))
+    texto = "\n\n".join(p.strip() for p in re.split(r"\n\s*\n", texto) if re.search(r"\w", p))
+    return {**salida, "mensaje": "\n\n".join(p for p in (texto, RECOMIENDA_ROMANA) if p)}
+
+
 def _retiro_bajo_minimo(accion: Dict[str, Any], pricing: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[str]]:
     """Bajo el mínimo la entrega es retiro, la escriba o no el modelo. Devuelve además el
     destino que había pedido el cliente, para que el equipo lo vea."""
@@ -783,6 +808,7 @@ def responder(message: str, history: List[Dict[str, Any]], *, knowledge: str, pr
             f"NUEVO MENSAJE DEL CLIENTE ({hoy}):\n{message}")
     try:
         salida = _con_aire(_sin_etiqueta_saludo(llamar(system, user), saludo), history, message)
+        salida = _recomienda_en_romana(salida, history)
         problemas = revisar_respuesta(str(salida.get("mensaje") or ""), knowledge=knowledge,
                                       pricing=pricing, nombres=nombres)
         larga = demasiado_larga(str(salida.get("mensaje") or ""))
@@ -795,7 +821,7 @@ def responder(message: str, history: List[Dict[str, Any]], *, knowledge: str, pr
             salida = _sin_etiqueta_saludo(
                 llamar(system, user + "\n\nTU RESPUESTA ANTERIOR NO SE PUEDE ENVIAR: " +
                        "; ".join(motivos) + ". Corrígela."), saludo)
-            salida = _con_aire(salida, history, message)
+            salida = _recomienda_en_romana(_con_aire(salida, history, message), history)
             salida = _sin_preguntas_de_entrega(salida, pricing)
             salida = _sin_pregunta_de_transportista(salida, history, message)
             problemas = revisar_respuesta(str(salida.get("mensaje") or ""), knowledge=knowledge,
