@@ -28,7 +28,7 @@ SHIPPING_PRICE_REPLY = (
 DELIVERY_POLL_LOCATION = DELIVERY_POLL_DELIVERY_LOCATION
 DELIVERY_POLL_ADDRESS = DELIVERY_POLL_DELIVERY_ADDRESS
 DELIVERY_LOCATION_PROMPT = "Toque 📎 o + → Ubicación → Enviar ubicación actual para el despacho."
-DELIVERY_ADDRESS_PROMPT = "Escríbame calle, número y comuna de entrega."
+DELIVERY_ADDRESS_PROMPT = "¿Cuál sería su dirección o ubicación de entrega?"
 
 _SHARED_LOCATION = re.compile(
     r"^\[location\]\s+(https://www\.google\.com/maps\?q=[-\d.]+,[-\d.]+)$",

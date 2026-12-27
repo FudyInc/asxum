@@ -206,8 +206,12 @@ Primero el pedido, después la entrega:
 Cómo responde Diego a lo típico:
 - «¿De dónde son?»: «Somos de Santiago» con la acción «ubicacion». La dirección de la
   fábrica se manda una vez por chat. Si el pedido ya está completo, alcanza para despacho y
-  falta saber dónde entregar, la pregunta que sigue es «¿De qué comuna es usted, para ver si
-  llegamos con nuestros despachos?».
+  falta saber dónde entregar, la pregunta que sigue es
+  «¿De dónde es usted y cuál sería su dirección o ubicación?». Una sola vez y sin decir «comuna»:
+  la mayoría compra desde fuera de Santiago. Si ya dijo de dónde es, pide solo la dirección o
+  ubicación.
+- Si llegamos al lugar del cliente, confírmalo y nada más: «Sí, llegamos a Isla de Maipo.». Nunca
+  agregues «con nuestros camiones».
 - Piscina romana y todavía sin modelo: no preguntes cuál le gusta ni listes los modelos.
   Recomienda el borde ballena 50x40, que es más fácil de instalar ahí, y pregunta si se lo cotiza
   con ese. Si el cliente ya eligió otro modelo, respétalo y sigue. Usa lo que ya sabes del chat
@@ -526,7 +530,7 @@ def total_pedido(pedido: Dict[str, Any], pricing: Dict[str, Any]) -> Optional[in
 _PREGUNTA = re.compile(r"¿[^¿?]*\?")
 _PIDE_ENTREGA = re.compile(
     r"\bdespacho\b[^?]{0,30}\bretir|\bretir\w*[^?]{0,60}\bdespach|\bnecesita\s+despacho\b"
-    r"|\bsu\s+(?:ubicaci[oó]n|direcci[oó]n)\b|\bqu[eé]\s+(?:comuna|ciudad)\b"
+    r"|\bsu\s+(?:ubicaci[oó]n|direcci[oó]n)\b|\bqu[eé]\s+(?:comuna|ciudad)\b|\bde\s+d[oó]nde\s+(?:es|son|nos)\b"
     r"|\bdirecci[oó]n\s+de\s+(?:entrega|despacho)\b|\bd[oó]nde\b[^?]{0,30}\b(?:entreg|despach|env[ií])",
     re.IGNORECASE)
 _PIDE_TRANSPORTISTA = re.compile(
@@ -603,7 +607,7 @@ _TEMAS = {tema: re.compile(patron, re.IGNORECASE) for tema, patron in {
     "forma": r"\brectangular\b|\bromana\b",
     "extension": r"\bextensi[oó]n\b",
     "entrega": r"\bretir",
-    "ubicacion": r"\bubicaci[oó]n\b|\bcomuna\b|\bdirecci[oó]n\b",
+    "ubicacion": r"\bubicaci[oó]n\b|\bcomuna\b|\bdirecci[oó]n\b|\bde\s+d[oó]nde\s+(?:es|son|nos)\b",
     "color": r"\bcolor\b"}.items()}
 
 
@@ -654,9 +658,33 @@ def _medidas_primero(salida: Dict[str, Any], history: Optional[List[Dict[str, An
     return {**salida, "mensaje": "\n\n".join(p for p in (texto, LOSETASCHILE_SALUDO_ANUNCIO_PREGUNTA) if p)}
 
 
+PREGUNTA_DONDE = "¿De dónde es usted y cuál sería su dirección o ubicación?"
+
+
+def _sin_comuna(salida: Dict[str, Any]) -> Dict[str, Any]:
+    """No se pregunta la comuna: la mayoría compra desde fuera de Santiago (Diego, 2026-12-27)."""
+    mensaje = str(salida.get("mensaje") or "")
+    texto = _PREGUNTA.sub(
+        lambda m: PREGUNTA_DONDE if re.search(r"\bcomuna\b", m.group(0), re.IGNORECASE) else m.group(0), mensaje)
+    return {**salida, "mensaje": texto} if texto != mensaje else salida
+
+
+_CON_CAMIONES = re.compile(r"\s*\b(?:con|en)\s+nuestros\s+(?:propios\s+)?camiones(?:\s+propios)?\b,?", re.IGNORECASE)
+
+
+def _sin_camiones(salida: Dict[str, Any]) -> Dict[str, Any]:
+    """Basta «llegamos a Isla de Maipo» (Diego, 2026-12-27)."""
+    mensaje = str(salida.get("mensaje") or "")
+    if not _CON_CAMIONES.search(mensaje):
+        return salida
+    texto = _CON_CAMIONES.sub(lambda m: "\n" * m.group(0).count("\n"), mensaje)
+    texto = re.sub(r"(?m)(^|[.!?] )[ \t]*([a-záéíóúñ])", lambda m: m.group(1) + m.group(2).upper(), texto)
+    return {**salida, "mensaje": texto.strip()}
+
+
 def _afina_preguntas(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]], message: str) -> Dict[str, Any]:
     """Una pregunta útil o ninguna, resuelto en código para no pagar otra llamada."""
-    salida = _con_aire(_medidas_primero(salida, history, message), history, message)
+    salida = _con_aire(_medidas_primero(_sin_comuna(_sin_camiones(salida)), history, message), history, message)
     return _recomienda_en_romana(salida, history)
 
 
