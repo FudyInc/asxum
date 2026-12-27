@@ -2732,6 +2732,19 @@ class Zero:
         quote = res.get("quote")
         paver_order = res.get("paver_order")
         if client_id == "losetaschile" and channel == "whatsapp" and (quote or paver_order):
+            if agent_led and res.get("catalog_document") and whatsapp_chat_id and to_phone_id:
+                # Pedido completo en el primer mensaje: el catálogo sale igual, antes del aviso.
+                from .whatsapp_web import send_catalog_document
+                document = res["catalog_document"]
+                try:
+                    send_catalog_document(
+                        client_id, to_phone_id, rec.get("phone") or from_contact,
+                        document["category"], document["pricing"], chat_id=whatsapp_chat_id)
+                    self.memory.add_turn(client_id, key, "agent",
+                                         "Catálogo Bordes de Piscina" if document["category"] == "bordes"
+                                         else "Catálogo Pastelones")
+                except (RuntimeError, ValueError) as exc:
+                    self.memory.log("catalog_send_failed", client=client_id, lead=key, reason=str(exc)[:180])
             if agent_led and reply.strip() not in ("", ".") and whatsapp_chat_id:
                 # El agente respondió algo además del presupuesto (p. ej. la ubicación para
                 # retirar): eso sí sale. El presupuesto nunca llega al cliente automático.

@@ -194,7 +194,10 @@ Primero el pedido, después la entrega:
   presupuesto igual; el sistema muestra los colores después de enviarlo.
 - Si ya hiciste una pregunta y el cliente habló de otra cosa, contesta eso y repite la pregunta
   corta, sin volver a listar las opciones.
-- No preguntes con qué empresa de transporte enviarlo. Si el cliente nombra una, úsala.
+- No preguntes con qué empresa de transporte enviarlo. Si el cliente nombra una, úsala. Si el
+  destino está fuera de nuestro rango y el pedido está completo, ya tienes lo necesario: usa la
+  acción de presupuesto con ese destino en «entrega» y explica en una frase que va por empresa
+  de transporte externa y que ese flete lo paga el cliente.
 
 Cómo responde Diego a lo típico:
 - «¿De dónde son?»: «Somos de Santiago» con la acción «ubicacion». La dirección de la
@@ -518,7 +521,9 @@ _PIDE_ENTREGA = re.compile(
     r"|\bsu\s+(?:ubicaci[oó]n|direcci[oó]n)\b|\bqu[eé]\s+(?:comuna|ciudad)\b"
     r"|\bdirecci[oó]n\s+de\s+(?:entrega|despacho)\b|\bd[oó]nde\b[^?]{0,30}\b(?:entreg|despach|env[ií])",
     re.IGNORECASE)
-_PIDE_TRANSPORTISTA = re.compile(r"\bempresa\s+de\s+transportes?\b|\btransportista\b", re.IGNORECASE)
+_PIDE_TRANSPORTISTA = re.compile(
+    r"\bempresas?\s+de\s+transportes?\b|\btransportistas?\b|\b(?:qu[eé]|cu[aá]l|alguna)\s+(?:empresa|agencia)\b"
+    r"|\bempresa\b[^?]{0,40}\b(?:env[ií]|flete|despach|transport)", re.IGNORECASE)
 _HABLA_DE_AGENCIA = re.compile(r"\b(?:agencia|transportistas?|varmont|empresas?\s+de\s+transportes?)\b", re.IGNORECASE)
 
 
@@ -545,7 +550,8 @@ def preguntas_de_mas(salida: Dict[str, Any], pricing: Dict[str, Any],
             motivos.append("pregunta por la entrega antes de tener el pedido completo. Contesta lo que "
                            "preguntó el cliente y pide el dato del producto que falta")
     if _PIDE_TRANSPORTISTA.search(preguntas) and not _HABLA_DE_AGENCIA.search(_del_cliente(history, message)):
-        motivos.append("pregunta por la empresa de transporte; eso lo coordina el equipo")
+        motivos.append("pregunta por la empresa de transporte; eso lo coordina el equipo. Si el pedido está "
+                       "completo y ya se sabe el destino, usa la acción de presupuesto con ese destino")
     return motivos
 
 
@@ -559,6 +565,23 @@ def _sin_preguntas_de_entrega(salida: Dict[str, Any], pricing: Dict[str, Any]) -
                           str(salida.get("mensaje") or ""))
     texto = "\n\n".join(p.strip() for p in re.split(r"\n\s*\n", texto) if p.strip())
     return {**salida, "mensaje": texto or SIN_DESPACHO}
+
+
+def _sin_pregunta_de_transportista(salida: Dict[str, Any], history: Optional[List[Dict[str, Any]]],
+                                   message: str) -> Dict[str, Any]:
+    """Red de seguridad: si el segundo intento insiste, esa pregunta tampoco sale."""
+    mensaje = str(salida.get("mensaje") or "")
+    if (not any(_PIDE_TRANSPORTISTA.search(p) for p in _PREGUNTA.findall(mensaje)) or
+            _HABLA_DE_AGENCIA.search(_del_cliente(history, message))):
+        return salida
+    texto = _PREGUNTA.sub(lambda m: "" if _PIDE_TRANSPORTISTA.search(m.group(0)) else m.group(0), mensaje)
+    texto = "\n\n".join(p.strip() for p in re.split(r"\n\s*\n", texto) if p.strip())
+    acciones = list(salida.get("acciones") or [])
+    if not any(str(a.get("tipo")).startswith("presupuesto_") or a.get("tipo") == "derivar"
+               for a in acciones if isinstance(a, dict)):
+        # Sin la pregunta el chat quedaría detenido: que lo vea el equipo.
+        acciones.append({"tipo": "derivar", "motivo": "Envío por empresa de transporte: coordinar con el cliente"})
+    return {**salida, "mensaje": texto, "acciones": acciones}
 
 
 def _retiro_bajo_minimo(accion: Dict[str, Any], pricing: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[str]]:
@@ -732,6 +755,7 @@ def responder(message: str, history: List[Dict[str, Any]], *, knowledge: str, pr
                 llamar(system, user + "\n\nTU RESPUESTA ANTERIOR NO SE PUEDE ENVIAR: " +
                        "; ".join(motivos) + ". Corrígela."), saludo)
             salida = _sin_preguntas_de_entrega(salida, pricing)
+            salida = _sin_pregunta_de_transportista(salida, history, message)
             problemas = revisar_respuesta(str(salida.get("mensaje") or ""), knowledge=knowledge,
                                           pricing=pricing, nombres=nombres)
     except Exception as exc:  # el cliente no recibe nada; el equipo lo ve en Atención
@@ -759,6 +783,8 @@ _CATALOGO_ENVIADO = {"catalogo_bordes": "Catálogo Bordes de Piscina",
 
 
 _PASTELONES = re.compile(r"\bpastel[oó]n(?:es)?\b|\b40\s*x\s*40\b|\bdeck\b|\bterraza\b", re.IGNORECASE)
+
+
 _CATALOGO_ACCION = re.compile(r"presupuesto_|derivar")
 
 
@@ -766,8 +792,8 @@ def _catalogo_pronto(acciones: List[Dict[str, Any]], enviados: set, history: Lis
                      message: str) -> List[Dict[str, Any]]:
     """El catálogo va lo antes posible, siempre (Diego, 2026-12-19: «dale lo más pronto
     posible siempre el catálogo»). Si en el chat todavía no salió ninguno, se agrega a esta
-    respuesta aunque el modelo no lo pida. No se agrega con un presupuesto ni una derivación,
-    que tienen su propio camino."""
+    respuesta aunque el modelo no lo pida. No se agrega con una derivación, ni con un
+    presupuesto hasta saber que se pudo calcular (lo decide `_a_res`)."""
     tipos = {str(a.get("tipo")) for a in acciones}
     if tipos & set(_CATALOGO_ENVIADO) or any(_CATALOGO_ACCION.match(t) for t in tipos):
         return acciones
@@ -867,6 +893,10 @@ def _a_res(salida: Dict[str, Any], pricing: Dict[str, Any],
                 derivar = derivar or {"motivo": "Datos de presupuesto de pastelones incompletos"}
                 continue
             res.update(intent="pricing", paver_order=pedido)
+    if (res.get("quote") or res.get("paver_order")) and derivar is None:
+        # Un pedido chico puede completarse en el primer mensaje: el catálogo va igual.
+        sin_presupuesto = [a for a in acciones if not str(a.get("tipo")).startswith("presupuesto_")]
+        tipos = [str(a.get("tipo")) for a in _catalogo_pronto(sin_presupuesto, enviados, history or [], message)]
 
     if destino:
         if res.get("quote"):

@@ -84,6 +84,28 @@ class PreguntaEntregaTest(unittest.TestCase):
         self.assertTrue(preguntas_de_mas(salida, PRICING, [], "Soy de Tocopilla"))
         self.assertEqual(preguntas_de_mas(salida, PRICING, [], "¿Lo llevan a la agencia?"), [])
 
+    def test_otras_formas_de_preguntar_la_transportista(self):
+        for texto in ("¿Con qué empresa le gustaría enviarlo?", "¿Tiene alguna empresa de preferencia?"):
+            self.assertTrue(preguntas_de_mas({"mensaje": texto, "pedido": GRANDE}, PRICING, [], "A Tocopilla"), texto)
+        self.assertEqual(preguntas_de_mas({"mensaje": "¿Qué modelo le interesó?", "pedido": {}}, PRICING, [], ""), [])
+
+    def test_si_insiste_con_la_transportista_no_sale_y_lo_ve_el_equipo(self):
+        insiste = {"mensaje": "Va por transporte externo.\n\n¿Con qué empresa le gustaría enviarlo?",
+                   "pedido": GRANDE, "acciones": []}
+        res, llamadas = correr(insiste, insiste, mensaje="Despacho a Tocopilla")
+        self.assertEqual(len(llamadas), 2)
+        self.assertEqual(res["reply"], "Va por transporte externo.")
+        self.assertIn("transporte", res["attention"])
+
+    def test_presupuesto_en_el_primer_mensaje_lleva_catalogo(self):
+        accion = {"tipo": "presupuesto_bordes", **CHICA, "entrega": "retiro"}
+        salida = {"mensaje": "Le preparo el presupuesto.", "pedido": CHICA, "acciones": [accion]}
+        res, _ = correr(salida, mensaje="Borde para piscina 5x2", historial=[{"role": "lead", "text": "Hola"}])
+        self.assertTrue(res.get("quote"))
+        self.assertEqual(res["catalog_document"]["category"], "bordes")
+        res, _ = correr(salida, mensaje="Solo el borde")  # ya lo tenía
+        self.assertNotIn("catalog_document", res)
+
     def test_hablar_de_despacho_sin_preguntar_no_se_corrige(self):
         salida = {"mensaje": "Sí, despachamos a toda la Región Metropolitana.", "pedido": {}}
         self.assertEqual(preguntas_de_mas(salida, PRICING, [], "¿Despachan?"), [])
