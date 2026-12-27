@@ -792,13 +792,20 @@ _CATALOG_IMAGES = frozenset({
 })
 
 
+class PuenteNoListo(RuntimeError):
+    """WhatsApp aún no conecta (arranque o reconexión). Es pasajero: no es otro número."""
+
+
 def _verified_account(client_id: str, expected_account: str) -> None:
     expected = "".join(c for c in expected_account if c.isdigit())
     if not client_id or not 8 <= len(expected) <= 15:
         raise ValueError("Falta empresa o número receptor válido")
     status = bridge_request("/status", client_id=client_id)
     actual = "".join(c for c in str(status.get("account") or "") if c.isdigit())
-    if status.get("state") != "ready" or actual != expected:
+    if status.get("state") != "ready":
+        raise PuenteNoListo("El número conectado no coincide con el asignado al cliente: "
+                            "WhatsApp todavía no está conectado")
+    if actual != expected:
         raise RuntimeError("El número conectado no coincide con el asignado al cliente")
 
 

@@ -2450,8 +2450,14 @@ class Zero:
 
         if (client_id == "losetaschile" and channel == "whatsapp" and
                 whatsapp_message_id and whatsapp_chat_id):
+            from .whatsapp_web import PuenteNoListo
             try:
                 live_messages = read_live_messages()
+            except PuenteNoListo as exc:
+                # Todavía no se envió nada: el mensaje vuelve a la cola y se reintenta
+                # (config.WHATSAPP_INBOUND_RETRY). Antes quedaba «completado» sin respuesta
+                # al encender el PC (2026-12-27).
+                raise RuntimeError(f"Puente WhatsApp Web sin conectar: {exc}") from exc
             except (RuntimeError, ValueError, KeyError, TypeError) as exc:
                 return hold_for_whatsapp_review(
                     f"No se pudo verificar el chat antes de responder: {exc}", sin_atender=True)
