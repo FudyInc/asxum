@@ -2,7 +2,7 @@
 import unittest
 
 from tests.test_losetas_preguntas_de_mas import correr
-from zero.losetas_agent import RECOMIENDA_ROMANA
+from zero.losetas_agent import PREGUNTA_DONDE, RECOMIENDA_ROMANA
 
 FOTOS = "En el catálogo salen las fotos de cada borde, se lo dejo de nuevo por aquí."
 CAT = {"role": "agent", "text": "Catálogo Bordes de Piscina"}
@@ -108,3 +108,35 @@ class MedidasPrimeroTest(unittest.TestCase):
         res, _ = correr({"mensaje": "¿Es rectangular o romana?", "pedido": {}}, mensaje="No las tengo",
                         historial=h({"role": "agent", "text": self.MEDIDAS}))
         self.assertEqual(res["reply"], "¿Es rectangular o romana?")
+
+
+class SinComunaTest(unittest.TestCase):
+    GRANDE = {"modelo": "Borde recto con nariz 50x50", "forma": "rectangular", "largo_m": 6, "ancho_m": 3}
+
+    def test_una_sola_pregunta_y_sin_comuna_despues_de_la_ubicacion_de_la_fabrica(self):
+        salida = {"mensaje": "Somos de Santiago.\n\n¿De qué comuna es usted, para ver si llegamos con nuestros despachos?",
+                  "pedido": self.GRANDE, "acciones": [{"tipo": "ubicacion"}]}
+        res, llamadas = correr(salida, mensaje="De donde son ustedes?",
+                               historial=h({"role": "agent", "text": "¿Necesita despacho o retira usted?"}))
+        self.assertTrue(res["reply"].startswith("Somos de Santiago."))
+        self.assertTrue(res["reply"].endswith(PREGUNTA_DONDE))
+        self.assertNotIn("comuna", res["reply"])
+        self.assertEqual(len(llamadas), 1)
+
+    def test_nombrar_la_comuna_sin_preguntar_no_se_toca(self):
+        res, _ = correr({"mensaje": "Sí, llegamos a esa comuna."}, mensaje="¿Llegan a Paine?")
+        self.assertEqual(res["reply"], "Sí, llegamos a esa comuna.")
+
+    def test_si_consulta_otra_cosa_no_la_repite(self):
+        res, _ = correr({"mensaje": "Sí, son antideslizantes.\n\n¿De dónde es usted?", "pedido": self.GRANDE},
+                        mensaje="¿Son antideslizantes?", historial=h({"role": "agent", "text": PREGUNTA_DONDE}))
+        self.assertEqual(res["reply"], "Sí, son antideslizantes.")
+
+    def test_confirma_que_llegamos_sin_nombrar_camiones(self):
+        for dicho, queda in (
+                ("Sí, llegamos a Isla de Maipo con nuestros camiones.", "Sí, llegamos a Isla de Maipo."),
+                ("Sí, con nuestros camiones llegamos a Paine.", "Sí, llegamos a Paine."),
+                ("Con nuestros camiones llegamos a Paine.", "Llegamos a Paine.")):
+            res, llamadas = correr({"mensaje": dicho}, mensaje="De Isla de Maipo")
+            self.assertEqual(res["reply"], queda)
+            self.assertEqual(len(llamadas), 1)
