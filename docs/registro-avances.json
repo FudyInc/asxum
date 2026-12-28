@@ -2,6 +2,18 @@
   "version": 1,
   "entries": [
     {
+      "id": "2026-12-28-dashboard-logo-barra",
+      "date": "2026-12-28",
+      "type": "change",
+      "title": "Logo estable al abrir la barra lateral",
+      "origin": "Diego pidió corregir el salto del logo al pasar el cursor.",
+      "summary": "La barra mantiene fijo el símbolo de ASXUM y muestra las letras a medida que se abre. Respeta la preferencia de movimiento reducido.",
+      "status": "Verificado en local el 2026-12-28. Sin publicar.",
+      "scope": "Dashboard, barra lateral y menú móvil",
+      "evidence": "Chromium sin caché con 500 ms de demora en los SVG. En cada tema el símbolo crecía a 150 × 70,66 px en 30 de 52 cuadros de apertura. Ahora conserva 36 × 16,95 px y la misma posición en los 52. También se verificaron cierre, cursor rápido, movimiento reducido y menú móvil. Pasaron 160 pruebas de frontend y la compilación.",
+      "pending": "Diego decide si se publica."
+    },
+    {
       "id": "2026-12-27-agente-clientes-bloque-a",
       "date": "2026-12-27",
       "type": "change",
