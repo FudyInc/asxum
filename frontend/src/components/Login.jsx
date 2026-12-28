@@ -97,15 +97,17 @@ export default function Login({ onSuccess, googleClientId = null }) {
         </div>
 
         <form onSubmit={submit} className="space-y-3">
-          <Input value={user} onChange={(e) => setUser(e.target.value)} placeholder="Usuario" autoFocus className="w-full" />
+          <Input value={user} onChange={(e) => setUser(e.target.value)} placeholder="Usuario" aria-label="Usuario" autoFocus
+            autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="w-full" />
           <div className="relative">
-            <Input type={show ? 'text' : 'password'} value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Contraseña" className="w-full pr-10" />
+            <Input type={show ? 'text' : 'password'} value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Contraseña" aria-label="Contraseña"
+              autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="w-full pr-10" />
             <Button variant="ghost" size="icon" type="button" onClick={() => setShow((v) => !v)} aria-label={show ? 'Ocultar contraseña' : 'Mostrar contraseña'}
               className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-zinc-400 hover:text-zinc-600">
               {show ? <EyeOff size={16} /> : <Eye size={16} />}
             </Button>
           </div>
-          {err && <div className="text-sm text-rose-600">{err}</div>}
+          {err && <div role="alert" className="text-sm text-rose-600">{err}</div>}
           <Button variant="accent" type="submit" disabled={busy} className="w-full">
             {busy ? 'Entrando…' : 'Entrar'}
           </Button>

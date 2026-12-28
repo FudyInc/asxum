@@ -26,7 +26,8 @@ async function request(path, opts = {}) {
   // vacío. Header inofensivo si el backend deja de estar detrás de ngrok.
   headers['ngrok-skip-browser-warning'] = 'true'
   const r = await fetch(BASE + path, { ...opts, headers })
-  if (r.status === 401) {
+  // Entrar con datos equivocados no es una sesión vencida: sigue de largo y muestra el motivo del servidor.
+  if (r.status === 401 && path !== '/api/login') {
     // Cambiar la contraseña anula la sesión anterior: lo que iba en camino se repite con la nueva.
     if (path !== RUTA_CONTRASENA) await cambioContrasena
     const vigente = getToken()
