@@ -86,3 +86,12 @@ test('el saldo viejo se muestra como referencia, no como saldo de hoy', () => {
   assert.equal(readBalance({ state: 'empty' }).level, 'unknown')
   assert.equal(readBalance({}), null)
 })
+
+test('sin permiso conserva la conexión y omite chats y preguntas aunque haya datos en caché', () => {
+  const today = todayItems(input({ mostrarChats: false, hasCases: false }, {
+    chats: ok({ chats: [{ handoff: { reason: 'privado' } }] }),
+    cases: ok({ items: [{ tipo: 'pregunta', estado: 'abierta' }] }),
+  }))
+  assert.deepEqual(keys(today.rest), ['connection:ok', 'balance:ok', 'drafts:ok'])
+  assert.deepEqual(today.featured, [])
+})

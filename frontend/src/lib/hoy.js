@@ -56,7 +56,7 @@ export function readBalance(data) {
   return { level: 'ok', text: 'Saldo ' + kind + ': ' + amount }
 }
 
-export function todayItems({ admin, canWhatsApp, canApprove, hasCases, hasCredit, isWeb, isMeta, metaConfigured, webReady, queries }) {
+export function todayItems({ admin, canWhatsApp, canApprove, hasCases, hasCredit, isWeb, isMeta, metaConfigured, webReady, mostrarChats = true, queries }) {
   const { pending, cases, credit, integration, web, readiness, meta, chats } = queries
   const items = []
 
@@ -109,7 +109,7 @@ export function todayItems({ admin, canWhatsApp, canApprove, hasCases, hasCredit
   }
 
   // Sin conexión no hay lista de chats: esa fila ya lo dice, no se repite aquí.
-  if (webReady) items.push(row({ key: 'chats', title: 'Chats pendientes', actions: [['Ver chats', '/whatsapp?tab=bandeja#wa-bandeja']] },
+  if (webReady && mostrarChats) items.push(row({ key: 'chats', title: 'Chats pendientes', actions: [['Ver chats', '/whatsapp?tab=bandeja#wa-bandeja']] },
     [chats], () => Array.isArray(chats.data?.chats) && {
       ...count(humanChats(chats.data.chats, readiness.data?.response_mode), 'chat espera a una persona', 'chats esperan a una persona', 'Sin chats pendientes'),
       detail: 'El agente está en pausa o dejó la consulta para el equipo.',

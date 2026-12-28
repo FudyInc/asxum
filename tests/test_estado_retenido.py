@@ -206,7 +206,7 @@ class TestInterruptor(Base):
         estado_retenido.marcar("otra vez")
         self.assertEqual(self.notificar.call_count, 1)
         texto = self.notificar.call_args.args[0]
-        self.assertIn("402 egress", texto)
+        self.assertNotIn("402 egress", texto)
         self.assertIn("reconciliar_estado.py", texto)
         self.assertEqual(self.notificar.call_args.kwargs["kind"], "estado_retenido")
 

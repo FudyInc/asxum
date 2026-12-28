@@ -1730,8 +1730,9 @@ class OperadorAislamientoHttpTest(unittest.TestCase):
         for path in (f"/api/board?client={q}", f"/api/leads?client={q}",
                      f"/api/leads/pending?client={q}", f"/api/leads/search?q=Propia&client={q}",
                      f"/api/leads/{key}?client={q}", f"/api/icp?client={q}",
-                     f"/api/conversation?client={q}&lead={key}", "/api/pipeline/runs"):
+                     "/api/pipeline/runs"):
             self.assertEqual(self._call("GET", path)[0], 200, path)
+        self.assertEqual(self._call("GET", f"/api/conversation?client={q}&lead={key}")[0], 403)
         status, body = self._call("POST", f"/api/leads/{key}/stage?client={q}", body={"stage": "contacted"})
         self.assertEqual((status, body["stage"]), (200, "contacted"))
         self.assertEqual(self._call("POST", f"/api/leads/{key}/reply?client={q}", body={"text": "hola"})[0], 200)

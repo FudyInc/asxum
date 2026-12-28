@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import consumo, cuestionario, planes
 from .backends import MotorCaido
+from . import privacidad
 from .config import (CUESTIONARIO_MOTIVO_DERIVAR, CUESTIONARIO_MOTIVO_PASAR, LOSETASCHILE_AGENT, LOSETASCHILE_FACTORY_GROUP_ID, PRESUPUESTO_ACUSE_CLIENTE, REVIEW_GROUP_NOTICE_ASK_CHARS,
                      REVIEW_GROUP_NOTICE_DEBOUNCE_HOURS, REVIEW_GROUP_NOTICE_NO_NAME,
                      REVIEW_GROUP_NOTICE_NO_TEXT, REVIEW_GROUP_NOTICE_PREFIX,
@@ -803,7 +804,8 @@ class Zero:
                     if evento == "review_group_notice":
                         send_group_text(client_id, to_phone_id, destino, notice)
                     else:
-                        send_owner_text(client_id, to_phone_id, destino, notice)
+                        send_owner_text(client_id, to_phone_id, destino,
+                                         privacidad.destino(client_id, destino, notice))
                 except Exception as exc:  # un aviso auxiliar nunca rompe la derivación
                     if REVIEW_GROUP_UNCONFIRMED_MARK not in str(exc):
                         notices[firma] = (datetime.now(timezone.utc) + timedelta(
@@ -843,13 +845,13 @@ class Zero:
         avisos[firma] = (now + timedelta(hours=REVIEW_GROUP_NOTICE_DEBOUNCE_HOURS)).isoformat()
         from .alerts import notify_owner
         phone = re.sub(r"\D", "", rec.get("phone") or from_contact or "")
-        alert = notify_owner(DERIVACION_SIN_DESTINO_TEMPLATE.format(
+        alert = notify_owner(privacidad.aviso(client_id, DERIVACION_SIN_DESTINO_TEMPLATE.format(
             empresa=client_data(self.memory, client_id).rules()["display_name"],
             cliente=" ".join(str(profile_name or rec.get("name") or "").split())[:80]
             or REVIEW_GROUP_NOTICE_NO_NAME,
             chat=f"https://wa.me/{phone}" if phone else key,
             pidio=" ".join((text or "").split())[:REVIEW_GROUP_NOTICE_ASK_CHARS] or REVIEW_GROUP_NOTICE_NO_TEXT,
-            motivo=reason, problema=problema), kind="derivacion_sin_destino", throttle_minutes=0)
+            motivo=reason, problema=problema), problema), kind="derivacion_sin_destino", throttle_minutes=0)
         if alert.get("status") == "error":    # un fallo claro se reintenta pronto, no en 6 h
             avisos[firma] = (datetime.now(timezone.utc) + timedelta(
                 minutes=REVIEW_GROUP_NOTICE_RETRY_MINUTES)).isoformat()
@@ -867,11 +869,11 @@ class Zero:
             return
         from .alerts import notify_owner
         name = client_data(self.memory, client_id).rules()["display_name"]
-        alert = notify_owner(
+        alert = notify_owner(privacidad.aviso(client_id,
             f"{name}: {reason.lower()}.\n"
             f"Cliente: {rec.get('name') or 'sin nombre'} (+{rec.get('phone') or key})\n"
             f"Escribió: {(text or '')[:200]}\n"
-            "El agente quedó en pausa en ese chat; respóndele tú.",
+            "El agente quedó en pausa en ese chat; respóndele tú."),
             kind="whatsapp_person", throttle_minutes=0)
         self.memory.log("owner_alert", client=client_id, lead=key, kind="whatsapp_person",
                         status=alert.get("status"))
@@ -941,7 +943,8 @@ class Zero:
             pass
         self.memory.set_agent_status(agent_name, resp.status)
         self.memory.log(
-            "dispatch", agent=agent_name, task_id=task.task_id, status=resp.status, notes=resp.notes
+            "dispatch", agent=agent_name, task_id=task.task_id, status=resp.status,
+            notes=resp.notes if privacidad.propio(task.client_id) else ""
         )
         return resp
 
@@ -1300,7 +1303,7 @@ class Zero:
 
     # --- follow-ups (TRACKER) -----------------------------------------------
     def run_followups(self, client_id: str, as_of: Optional[str] = None,
-                      auto_send: bool = True) -> Dict[str, Any]:
+                      auto_send: bool = True, *, filtro=None) -> Dict[str, Any]:
         """Advance every due follow-up: draft the next step, then reschedule/close.
 
         `auto_send=False` (modo revisión, mismo patrón que run_pipeline): cada
@@ -1313,6 +1316,8 @@ class Zero:
         # here and is never nudged below.
         replies = self.check_replies()
         due = self.memory.due_sequences(client_id, as_of=as_of)
+        if filtro is not None:
+            due = [s for s in due if filtro(s)]
         if not due:
             return {"client_id": client_id, "followups": [], "advanced": 0,
                     "replies_detected": replies["matched"],
@@ -3233,7 +3238,7 @@ class Zero:
                         lead_key=key, tipo="pedido")
                     self._notify_review_group(client_id, key, rec, text, res["avisar_equipo"], to_phone_id,
                                               from_contact, name_from_profile, avisar_zeroai_sin_destino=True)
-                if res.get("owner_alert") == "pool_photo":
+                if client_id == "losetaschile" and res.get("owner_alert") == "pool_photo":
                     from .alerts import notify_owner
                     # Every case is a different customer: no throttle window.
                     alert = notify_owner(

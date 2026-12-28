@@ -127,7 +127,7 @@ export default function App() {
 
   useEffect(() => {
     refreshAuth()
-    const onUnauth = () => { setAuthed(false); setUsername(null); setFullName(null); setRole(null); setAuthEnabled(false); setAuthClients([]) }
+    const onUnauth = () => { qc.clear(); setAuthed(false); setUsername(null); setFullName(null); setRole(null); setAuthEnabled(false); setAuthClients([]) }
     window.addEventListener('zero-unauth', onUnauth)
     return () => window.removeEventListener('zero-unauth', onUnauth)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

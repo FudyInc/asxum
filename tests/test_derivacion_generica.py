@@ -126,7 +126,8 @@ class AgenteNoSabeResponder(Base):
             primero["zeroai"].assert_called_once()
             texto = primero["zeroai"].call_args.args[0]
             self.assertIn("no tiene grupo de revisión ni WhatsApp del dueño", texto)
-            self.assertIn("¿Tienen despacho a Talca?", texto)
+            self.assertNotIn("¿Tienen despacho a Talca?", texto)
+            self.assertNotIn("wa.me", texto)
             segundo = self.inbound(zero, "¿Tienen despacho a Talca?")
             segundo["zeroai"].assert_not_called()   # mismo chat y motivo: dentro de la ventana
 

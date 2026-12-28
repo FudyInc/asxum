@@ -61,6 +61,10 @@ async function abrirSesionLocal(d) {
 }
 
 export const api = {
+  privacidad: client => req(`/api/whatsapp/privacidad?client=${q(client)}`),
+  permisoConversaciones: (client, permitir) => req(`/api/whatsapp/privacidad?client=${q(client)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ permitir }),
+  }),
   health: () => req('/api/health'),
   claudeCredit: () => req('/api/pooledge/claude-credit?client=losetaschile'),
   saveClaudeCredit: (body) => req('/api/pooledge/claude-credit?client=losetaschile', {

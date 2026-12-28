@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { Button } from './ui/button'
 import { cn } from '../lib/util'
+import { usePrivacidad } from './Privacidad'
 import { api } from '../lib/api'
 import { canSeePage, homePath, ROLE_LABELS } from '../lib/roles'
 
@@ -75,16 +76,17 @@ export default function Sidebar({ mobileOpen = false, onClose = () => {}, userna
     try { localStorage.setItem(MORE_KEY, String(!moreOpen)) } catch { /* Solo en memoria. */ }
   }
   // Misma queryKey que WhatsAppAttentionWatcher: comparten la petición.
+  const privacidad = usePrivacidad(client, canSeePage('/whatsapp', role, authEnabled))
   const attention = useQuery({
     queryKey: ['whatsapp-attention', client], queryFn: () => api.whatsappAttention(client),
-    enabled: showsAttentionQueue(client) && canSeePage('/whatsapp', role, authEnabled), refetchInterval: 30000, retry: false,
+    enabled: privacidad.visible && showsAttentionQueue(client) && canSeePage('/whatsapp', role, authEnabled), refetchInterval: 30000, retry: false,
   })
   const approvals = useQuery({
     queryKey: ['pending-outreach', client], queryFn: () => api.pendingOutreach(client),
     enabled: !!client && canSeePage('/aprobar', role, authEnabled), refetchInterval: 60000,
   })
   const badges = {
-    '/whatsapp': showsAttentionQueue(client) && attention.data?.open,
+    '/whatsapp': showsAttentionQueue(client) && (privacidad.visible ? attention.data?.open : privacidad.data?.pendientes),
     '/aprobar': approvals.data?.length,
   }
   const noRoleAssigned = authEnabled && !role

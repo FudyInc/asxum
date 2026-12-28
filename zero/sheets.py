@@ -447,14 +447,15 @@ def sync_finance(spreadsheet_id: str, data: Dict[str, Any], token: Optional[str]
         return False
 
 
-def sync_leads(spreadsheet_id: str, leads: List[Dict[str, Any]], token: Optional[str] = None) -> bool:
+def sync_leads(spreadsheet_id: str, leads: List[Dict[str, Any]], token: Optional[str] = None,
+               *, title: str = "Leads") -> bool:
     token = token or get_access_token()
     if not token:
         return False
     try:
-        sheet_id, _ = _ensure_tab(spreadsheet_id, "Leads", token)
+        sheet_id, _ = _ensure_tab(spreadsheet_id, title, token)
         rows = build_leads_rows(leads)
-        _write_values(spreadsheet_id, "Leads", rows, token)
+        _write_values(spreadsheet_id, title, rows, token)
         _batch_update(spreadsheet_id, _leads_format_requests(sheet_id, len(rows)), token)
         return True
     except SheetsError:
@@ -462,7 +463,7 @@ def sync_leads(spreadsheet_id: str, leads: List[Dict[str, Any]], token: Optional
 
 
 def sync_all(spreadsheet_id: str, finance_data: Dict[str, Any],
-            leads: List[Dict[str, Any]]) -> Dict[str, Any]:
+            leads: List[Dict[str, Any]], *, title: str = "Leads") -> Dict[str, Any]:
     """Un solo token para las dos pestañas — evita pedirlo dos veces por
     corrida. Nunca lanza: cada sincronización reporta su propio ok/False."""
     token = get_access_token()
@@ -471,5 +472,5 @@ def sync_all(spreadsheet_id: str, finance_data: Dict[str, Any],
                 "error": "sin token (falta GOOGLE_SHEETS_KEY_PATH o la llave no sirve)"}
     return {
         "finance": sync_finance(spreadsheet_id, finance_data, token),
-        "leads": sync_leads(spreadsheet_id, leads, token),
+        "leads": sync_leads(spreadsheet_id, leads, token, title=title),
     }

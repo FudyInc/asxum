@@ -10,6 +10,7 @@ import { Progress } from '../components/ui/neu/progress'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs'
 import { useApp } from '../App'
 import ClaudeCredit from '../components/ClaudeCredit'
+import { AvisoPrivacidad, usePrivacidad } from '../components/Privacidad'
 import WhatsAppInbox from '../components/whatsapp/WhatsAppInbox'
 import AgentTab from '../components/whatsapp/AgentTab'
 import ProbarTab from '../components/whatsapp/ProbarTab'
@@ -41,6 +42,7 @@ export default function Whatsapp() {
   // Sin cliente por defecto: ese cliente de prueba ya se borró del CRM, y volver a
   // usarlo como fallback lo resucitaría en la base real con solo abrir la página.
   const client = ctxClient || ''
+  const privacidad = usePrivacidad(client)
   const showQueue = showsAttentionQueue(client)
   const cfgQ = useQuery({ queryKey: ['config'], queryFn: api.config })
 
@@ -53,7 +55,7 @@ export default function Whatsapp() {
   const leadsQ = useQuery({
     queryKey: ['leads', client, 'whatsapp-activity'],
     queryFn: () => api.leads(client, { group: 'todos', limit: 50 }),
-    enabled: !!client,
+    enabled: !!client && privacidad.visible,
   })
   // Solo lee la caché que ya llena AttentionCard (misma clave): no agrega peticiones.
   const attentionQ = useQuery({
@@ -91,7 +93,7 @@ export default function Whatsapp() {
   const inboxReady = connected && provider === 'web'
   const readyItems = readinessQ.data && [readinessQ.data.knowledge, readinessQ.data.response_rules,
     readinessQ.data.number_bound, (readinessQ.data.pricing_items || 0) > 0].filter(Boolean).length
-  const attentionOpen = showQueue ? openAttentionCount(attentionQ.data) : null
+  const attentionOpen = showQueue && privacidad.visible ? openAttentionCount(attentionQ.data) : null
 
   const [params, setParams] = useSearchParams()
   // Sin ?tab=, el defecto depende de si el canal está conectado: mientras eso
@@ -204,7 +206,7 @@ export default function Whatsapp() {
           <TabsContent value="bandeja" forceMount className="wa-tab-panel mt-6">
             <section id="wa-bandeja" className="wa-section">
               <TabHeading title="Bandeja de entrada" sub="Lee los mensajes y toma los chats que necesitan a una persona." />
-              {inboxReady ? (
+              {!privacidad.visible ? <AvisoPrivacidad consulta={privacidad} /> : inboxReady ? (
                 <WhatsAppInbox client={client} expectedNumber={readinessQ.data?.number}
                   responseMode={readinessQ.data?.response_mode} leads={leadsQ.data?.leads} />
               ) : (
@@ -221,7 +223,7 @@ export default function Whatsapp() {
             <TabsContent value="atencion" forceMount className="wa-tab-panel mt-6">
               <section id="wa-atencion" className="wa-section">
                 <TabHeading title="Lo que el agente no pudo resolver" sub="Casos y mensajes que necesitan al equipo." />
-                <AttentionCard client={client} />
+                {privacidad.visible ? <AttentionCard client={client} /> : <AvisoPrivacidad consulta={privacidad} />}
               </section>
             </TabsContent>
           )}
@@ -243,7 +245,7 @@ export default function Whatsapp() {
             <section id="wa-pruebas" className="wa-section">
               <TabHeading title="Pruebas y actividad" sub="Ensaya y compara respuestas antes de usarlas con clientes reales." />
               <ProbarTab client={client} currentId={currentId} currentVendor={currentVendor}
-                connected={connected} leadsQ={leadsQ} />
+                connected={connected && privacidad.visible} leadsQ={leadsQ} />
             </section>
           </TabsContent>
         </Tabs>

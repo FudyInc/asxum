@@ -12,6 +12,7 @@ import { useApp } from '../App'
 import AgentTester from '../components/AgentTester'
 import CuestionarioAgente from '../components/onboarding/CuestionarioAgente'
 import EntradaUnica from '../components/onboarding/EntradaUnica'
+import { PermisoConversaciones } from '../components/Privacidad'
 import CambiarContrasena from '../components/conectar/CambiarContrasena'
 import { CanalCorreo, CanalesMeta, CanalWhatsapp } from '../components/conectar/Canales'
 import { Button, Card, pageState, SectionTitle, Skeleton } from '../components/ui'
@@ -79,7 +80,10 @@ export default function Conectar() {
           </section>
         </>
       )}
-      {role === 'cliente' && <CambiarContrasena />}
+      {role === 'cliente' && <>
+        <CambiarContrasena />
+        <PermisoConversaciones key={client} client={client} />
+      </>}
     </motion.div>
   )
 }

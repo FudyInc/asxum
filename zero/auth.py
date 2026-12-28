@@ -161,7 +161,7 @@ def _hash_password(password: str, salt: bytes, iterations: int = PBKDF2_ITERATIO
 
 # --- account management (manual — Diego runs this, no HTTP endpoint) ---------
 def add_user(username: str, password: str, iterations: int = PBKDF2_ITERATIONS,
-             role: str = "admin", clients: Optional[List[str]] = None) -> None:
+             role: str = "admin", clients: Optional[List[str]] = None, *, inicial: bool = False) -> None:
     """Crea o actualiza una cuenta (mismo username = resetea su password, lo
     que además invalida sus tokens viejos de un saque — nuevo salt+hash).
 
@@ -189,6 +189,8 @@ def add_user(username: str, password: str, iterations: int = PBKDF2_ITERATIONS,
         "role": role.strip(),
     }
     limpios = [c for c in (clients or []) if isinstance(c, str) and c]
+    if inicial:
+        users[username]["inicial"] = True
     if limpios:
         users[username]["clients"] = limpios
     if google_email:   # cambiar la contraseña no desvincula la cuenta de Google
@@ -532,7 +534,7 @@ def token_identity(token: str) -> Optional[Dict[str, Any]]:
         raw = rec.get("clients")
         clients = [c for c in raw if isinstance(c, str) and c] if isinstance(raw, list) else []
         return {"email": None, "username": username, "role": role,
-                "full_name": None, "clients": clients, "source": "local"}
+                "full_name": None, "clients": clients, "source": "local", **({"inicial": True} if rec.get("inicial") else {})}
     return None
 
 

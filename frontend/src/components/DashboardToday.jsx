@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, CheckCircle2, CircleHelp, FileCheck2, MessageCircle, MessageCircleQuestion, Unplug, UserRound, Wallet } from 'lucide-react'
+import { AvisoPrivacidad, usePrivacidad } from './Privacidad'
 import { api } from '../lib/api'
 import { canSeePage } from '../lib/roles'
 import { showsAttentionQueue } from '../lib/whatsapp-attention'
@@ -31,7 +32,8 @@ export default function DashboardToday({ client, role }) {
   const canApprove = canSeePage('/aprobar', role, Boolean(role))
   const admin = !role || role === 'admin'
   const hasCredit = admin && client === 'losetaschile'
-  const hasCases = canWhatsApp && showsAttentionQueue(client)
+  const privacidad = usePrivacidad(client, canWhatsApp)
+  const hasCases = privacidad.visible && canWhatsApp && showsAttentionQueue(client)
 
   const pending = useTodayQuery(['pending-outreach', client], () => api.pendingOutreach(client), canApprove, 60_000)
   const cases = useTodayQuery(['whatsapp-attention', client], () => api.whatsappAttention(client), hasCases)
@@ -50,16 +52,17 @@ export default function DashboardToday({ client, role }) {
     canWhatsApp && isMeta && metaConfigured, 300_000)
   const webReady = isWeb && web.isSuccess && readiness.isSuccess && web.data?.state === 'ready'
     && Boolean(readiness.data?.number) && web.data.account === readiness.data.number
-  const chats = useTodayQuery(['whatsapp-web-chats', client], () => api.whatsappWebChats(client), webReady, 10_000)
+  const chats = useTodayQuery(['whatsapp-web-chats', client], () => api.whatsappWebChats(client), privacidad.visible && webReady, 10_000)
 
   const today = todayItems({
-    admin, canWhatsApp, canApprove, hasCases, hasCredit, isWeb, isMeta, metaConfigured, webReady,
+    admin, canWhatsApp, canApprove, hasCases, hasCredit, isWeb, isMeta, metaConfigured, webReady, mostrarChats: privacidad.visible,
     queries: { pending, cases, credit, integration, web, readiness, meta, chats },
   })
   const { featured, rest } = today
 
   return <div className="grid gap-4">
     <SectionTitle><span role="status">{todayHeading(today)}</span></SectionTitle>
+    {canWhatsApp && !privacidad.visible && <AvisoPrivacidad consulta={privacidad} />}
     {featured.length > 0 && <Card className="overflow-hidden p-0">
       <ul className="divide-y divide-zinc-900/[0.07] dark:divide-white/[0.08]">
         {featured.map(item => <Featured key={item.key} item={item} />)}

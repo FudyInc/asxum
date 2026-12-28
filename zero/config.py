@@ -1997,3 +1997,15 @@ PRUEBA_CALIDAD_OFRECE_PERSONA = (
 # con datos del cliente: va fuera del repo versionado (.gitignore) y relativo a la raíz.
 PRUEBA_CALIDAD_DIR = ".runtime/prueba-calidad"
 PRUEBA_CALIDAD_ARCHIVO = "prueba-calidad-{cliente}.json"
+
+# Privacidad del panel. El permiso de soporte no amplía los roles del equipo.
+PRIVACIDAD_PROPIOS = frozenset({"losetaschile", "zeroai"})
+PRIVACIDAD_DIAS = 14
+PRIVACIDAD_AGRUPAR_MINUTOS = 15
+PRIVACIDAD_REGISTROS = 100
+PRIVACIDAD_DENEGADA = "Este negocio no ha autorizado a ASXUM a revisar sus conversaciones. Puede hacerlo en Conectar."
+PRIVACIDAD_CLAVE = "Cambia tu contraseña inicial antes de permitir la revisión."
+PRIVACIDAD_AVISO = "{empresa} tiene una conversación pendiente de atención. {problema}"
+PRIVACIDAD_HOJA = "Prospectos"
+PRIVACIDAD_PROSPECCION = ("duckduckgo", "prospector", "outbound", "mock_discovery")
+PRIVACIDAD_MOTIVOS_SEGUROS = {"El agente no pudo redactar una respuesta", "Sin saldo en Anthropic"}
