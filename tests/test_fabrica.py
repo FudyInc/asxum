@@ -99,7 +99,9 @@ class CalculoTest(unittest.TestCase):
     def test_no_elige_por_el_cliente(self):
         self.assertIn("modelo", fabrica.calcular("no sé si ballena o recto, piscina rectangular 8x4", [])["falta"][0])
         previo = chat("piscina rectangular 8x4 borde ballena", "Ya")
-        self.assertIn(20, self.lineas("no es rectangular, es romana con escala", previo))
+        romana = calcular_bordes(modelo="Borde ballena 50x40", forma="romana", largo_m=8, ancho_m=4)
+        self.assertEqual(self.lineas("no es rectangular, es romana con escala", previo),
+                         [x["qty"] for x in romana["lineas"]])
         self.assertIn("rectangular", fabrica.calcular("no es rectangular", previo)["falta"][0])
 
     def test_la_piscina_no_se_cubre_con_pastelones(self):
