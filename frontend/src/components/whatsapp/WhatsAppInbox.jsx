@@ -1,5 +1,5 @@
 import { Reportar } from '../Reportes'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
@@ -13,6 +13,13 @@ import ChatList from './ChatList'
 import ConversationPane from './ConversationPane'
 import CustomerPanel from './CustomerPanel'
 import Composer from './Composer'
+import { createInboxHistory, updateDraft } from './mobile-inbox'
+
+const narrow = window.matchMedia('(max-width: 1099px)')
+function subscribe(listener) {
+  narrow.addEventListener('change', listener)
+  return () => narrow.removeEventListener('change', listener)
+}
 
 const EMPTY = []
 const digits = value => String(value || '').replace(/\D/g, '')
@@ -37,24 +44,42 @@ export default function WhatsAppInbox({ reportar = false, client, expectedNumber
   const location = useLocation()
   const nav = useNavigate()
   const qc = useQueryClient()
-  const [selected, setSelected] = useState('')
-  const [draft, setDraft] = useState('')
-  const selectedRef = useRef('')
-  selectedRef.current = selected
-  useEffect(() => { setSelected(''); setDraft('') }, [client])
-  useEffect(() => { setDraft('') }, [selected])
-  // "Abrir chat" desde el aviso global llega como location.state. Se consume una
-  // sola vez y se borra del historial: si no, atrás/adelante o F5 reabrirían el
-  // chat. Si el aviso era de otro negocio, no se selecciona un chat ajeno.
+  const mobile = useSyncExternalStore(subscribe, () => narrow.matches)
+  const [desktopChat, setDesktopChat] = useState('')
+  const [drafts, setDrafts] = useState(() => new Map())
+  const [history] = useState(createInboxHistory)
+  const panel = history.read(location.state)
+  const selected = panel?.chatId || (mobile ? '' : desktopChat)
+  const draft = drafts.get(selected) || ''
+  const setDraft = text => setDrafts(prev => updateDraft(prev, selected, text))
+  const path = location.pathname + location.search
+  const showPanel = (chatId, profile = false, fromAlert = false) => {
+    nav(path, { replace: fromAlert, state: history.open(chatId, profile, fromAlert) })
+  }
+  const select = chatId => {
+    if (mobile) showPanel(chatId)
+    else {
+      setDesktopChat(chatId)
+      if (panel) nav(path, { replace: true, state: null })
+    }
+  }
+  const back = () => {
+    if (panel?.fromAlert) nav(path, { replace: true, state: null })
+    else nav(-1)
+  }
+  // Al entrar desde un aviso no hay una bandeja anterior en el historial.
   useEffect(() => {
     const wanted = location.state?.waChat
     if (!wanted) return
-    if (!location.state.client || location.state.client === client) setSelected(wanted)
-    nav(location.pathname + location.search, { replace: true, state: null })
-  }, [location.key])   // eslint-disable-line react-hooks/exhaustive-deps
+    if (location.state.client === client) {
+      if (mobile) return showPanel(wanted, false, true)
+      setDesktopChat(wanted)
+    }
+    nav(path, { replace: true, state: null })
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const status = useQuery({ queryKey: ['whatsapp-web-status', client], queryFn: () => api.whatsappWebStatus(client), refetchInterval: 5000, retry: false })
-  const ready = status.data?.state === 'ready' && !!expectedNumber && status.data.account === expectedNumber
+  const ready = !status.isError && status.data?.state === 'ready' && !!expectedNumber && status.data.account === expectedNumber
   // Mismas claves que WhatsAppAttentionWatcher: una sola consulta compartida.
   const chats = useQuery({ queryKey: ['whatsapp-web-chats', client], queryFn: () => api.whatsappWebChats(client), enabled: ready, refetchInterval: 10000, retry: false })
   const attention = useQuery({
@@ -69,8 +94,8 @@ export default function WhatsAppInbox({ reportar = false, client, expectedNumber
   }
   const send = useMutation({
     mutationFn: ({ chatId, text }) => api.whatsappWebReply(client, chatId, text),
-    onSuccess: (data, { chatId }) => {
-      if (selectedRef.current === chatId) setDraft('')
+    onSuccess: (data, { chatId, original }) => {
+      setDrafts(prev => updateDraft(prev, chatId, '', original))
       // Sin confirmación de WhatsApp el mensaje pudo salir: avisar, no reintentar.
       if (data?.confirmed === false) toast.warning(data.warning || 'WhatsApp no confirmó el envío. Revisa el chat antes de reenviar.')
       refreshChat(chatId)
@@ -78,9 +103,9 @@ export default function WhatsAppInbox({ reportar = false, client, expectedNumber
     onError: error => toast.error('No se pudo enviar: ' + error.message),
   })
   const handoff = useMutation({
-    mutationFn: active => api.whatsappWebHandoff(client, selected, active),
-    onSuccess: (_data, active) => {
-      refreshChat()
+    mutationFn: ({ chatId, active }) => api.whatsappWebHandoff(client, chatId, active),
+    onSuccess: (_data, { chatId, active }) => {
+      refreshChat(chatId)
       toast.success(active ? 'Chat asignado al equipo' :
         responseMode === 'manual' ? 'Derivación cerrada; el negocio sigue en modo manual' :
         'Agente reactivado para este chat')
@@ -107,8 +132,8 @@ export default function WhatsAppInbox({ reportar = false, client, expectedNumber
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-fg-muted">
-        <p>Bandeja del número asignado a {clientLabel(client)}{ready && <> · <span className="tabular-nums">{allChats.length}</span> conversaciones · <span className="tabular-nums">{unread}</span> sin leer</>}</p>
+      <div className="wa-inbox-meta flex flex-wrap items-center justify-between gap-3 text-sm text-fg-muted">
+        <p>{mobile ? '' : 'Bandeja del número asignado a '}{clientLabel(client)}{ready && <> · {!mobile && <><span className="tabular-nums">{allChats.length}</span> conversaciones · </>}<span className="tabular-nums">{unread}</span> sin leer</>}</p>
         <Button type="button" variant="soft" size="sm" className="font-semibold text-fg"
           title="Actualizar chats" disabled={busy}
           onClick={() => { status.refetch(); if (ready) chats.refetch(); if (selected && ready) messages.refetch() }}>
@@ -117,7 +142,7 @@ export default function WhatsAppInbox({ reportar = false, client, expectedNumber
       </div>
 
       {status.isError && <p role="alert" className="neu rounded-panel px-4 py-3 text-sm text-fg">{status.error.message}. Revisa la conexión de WhatsApp Web.</p>}
-      {status.data?.state === 'ready' && !ready && <p role="alert" className="neu rounded-panel px-4 py-3 text-sm text-fg">El número conectado no coincide con el asignado a {clientLabel(client)}. La bandeja queda bloqueada para evitar responder desde otra empresa.</p>}
+      {!status.isError && status.data?.state === 'ready' && !ready && <p role="alert" className="neu rounded-panel px-4 py-3 text-sm text-fg">El número conectado no coincide con el asignado a {clientLabel(client)}. La bandeja queda bloqueada para evitar responder desde otra empresa.</p>}
       {reportar && status.data?.state === 'scan_qr' && <p>Vuelve a Conectar para vincular WhatsApp.</p>}
       {!reportar && status.data?.state === 'scan_qr' && status.data.qr && (
         <div className="neu panel flex flex-wrap items-center gap-5 text-sm text-fg-muted">
@@ -131,19 +156,19 @@ export default function WhatsAppInbox({ reportar = false, client, expectedNumber
 
       {ready && (
         <div id="wa-bandeja-panel" className="flex h-[calc(100dvh-6.5rem)] min-h-[520px] max-h-[880px] scroll-mt-[5.5rem]">
-          <WhatsAppShell
-            inbox={<ChatList chats={allChats} selectedId={selected} onSelect={setSelected}
+          <WhatsAppShell mobile={mobile} chatOpen={!!selected} profile={!!panel?.profile} back={back}
+            inbox={<ChatList chats={allChats} selectedId={selected} onSelect={select}
               attentionItems={attentionItems} responseMode={responseMode} emptyReason={listEmpty} />}
             conversation={
               <ConversationPane reportar={reportar ? mensaje => <Reportar client={client} chat={selected} mensaje={mensaje} largo={messages.data.largo} /> : null}
-                chat={current} messages={messages.data?.messages || EMPTY} handoff={activeHandoff}
+                chat={current} back={mobile ? back : null} openProfile={() => showPanel(selected, true)} messages={messages.data?.messages || EMPTY} handoff={activeHandoff}
                 responseMode={handoffUnknown ? undefined : responseMode} attention={Boolean(order)} emptyReason={conversationEmpty}
                 loadPhoto={(messageId, signal) => api.whatsappWebPhoto(client, selected, messageId, signal)}
-                onTake={() => handoff.mutate(true)} onRelease={() => handoff.mutate(false)}
+                onTake={() => handoff.mutate({ chatId: selected, active: true })} onRelease={() => handoff.mutate({ chatId: selected, active: false })}
                 actionDisabledReason={handoff.isPending ? 'Cambiando la atención…' : handoffUnknown ? 'Estado de atención sin confirmar: espera a que cargue la conversación.' : ''}>
-                <Composer value={draft} onChange={setDraft} sending={send.isPending}
-                  disabledReason={messages.isError ? 'No se puede responder mientras la conversación no carga.' : ''}
-                  onSend={text => send.mutate({ chatId: selected, text })} />
+                <Composer mobile={mobile} key={selected} value={draft} onChange={setDraft} sending={send.isPending && send.variables.chatId === selected}
+                  disabledReason={send.isPending && send.variables.chatId !== selected ? 'Enviando la respuesta anterior…' : messages.isError || !messages.data ? 'Espera a que se cargue la conversación para responder.' : ''}
+                  onSend={text => send.mutate({ chatId: selected, text, original: draft })} />
               </ConversationPane>
             }
             customer={<CustomerPanel chat={current} lead={lead} order={order}

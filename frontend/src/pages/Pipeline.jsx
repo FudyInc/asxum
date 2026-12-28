@@ -173,7 +173,7 @@ export default function Pipeline() {
 
   const gate = pageState({
     isLoading, error, onRetry: refetch,
-    skeleton: <div className="flex gap-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-64 w-64 shrink-0" />)}</div>,
+    skeleton: <div className="flex gap-4 overflow-hidden">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-64 w-64 shrink-0" />)}</div>,
   })
   if (gate) return gate
 

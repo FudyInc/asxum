@@ -117,7 +117,7 @@ export default function Equipo() {
         </Card>
       )}
 
-      <motion.div className="grid gap-4 max-w-4xl" variants={stagger()} initial="hidden" animate="show">
+      <motion.div className="grid grid-cols-1 gap-4 max-w-4xl" variants={stagger()} initial="hidden" animate="show">
         {users.map((u) => (
           <motion.div key={u.id} variants={surface}>
             <Card className={'p-5 ' + (!u.role ? 'bg-amber-50/40 border-amber-200' : '')}>
@@ -145,7 +145,7 @@ export default function Equipo() {
                   <div className="text-xs text-amber-700 font-medium mt-1">Sin rol asignado — no puede usar el dashboard todavía.</div>
                 )}
                 {u.role && (u.pending_work != null || u.week_goal_hours != null) && (
-                  <div className="flex items-center gap-4 mt-1.5">
+                  <div className="flex flex-wrap items-center gap-4 mt-1.5">
                     {u.pending_work != null && (
                       <span className="text-xs text-zinc-500">
                         <b className="text-zinc-700 tabular-nums">{u.pending_work}</b> pendiente{u.pending_work === 1 ? '' : 's'}

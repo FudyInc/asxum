@@ -46,13 +46,13 @@ function Paso({ paso, abierto, onToggle, children }) {
     <motion.div variants={surface} id={`paso-${paso.clave}`} className="scroll-mt-6">
       <Card className={cn('p-0 overflow-hidden', abierto && 'border-gold/40')}>
         <Button variant="ghost" shape="control" type="button" id={`paso-${paso.clave}-boton`} onClick={onToggle} aria-expanded={abierto} aria-controls={`paso-${paso.clave}-contenido`}
-          className="w-full justify-start gap-4 px-6 py-4 text-left font-normal whitespace-normal">
+          className="w-full justify-start gap-2 px-3 sm:gap-4 sm:px-6 py-4 text-left font-normal whitespace-normal">
           <span aria-hidden="true" className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums',
             paso.ok ? 'bg-gold-deep text-white' : 'border border-zinc-300 text-zinc-500')}>
             {paso.ok ? <Check size={14} /> : paso.n}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               <span className={cn('font-display font-bold tracking-tight text-brand', abierto ? 'text-lg' : 'text-base')}>{paso.titulo}</span>
               {paso.opcional && <span className="text-[11px] font-semibold uppercase tracking-[0.13em] text-pewter">Opcional</span>}
             </span>
@@ -193,7 +193,7 @@ function Importar({ client, kind, nombre, onApplied }) {
 
       {preview && (
         <div className="space-y-4">
-          <div className="grid grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {[['Válidas', s.validas], ['Con error', s.con_error], ['Nuevas', s.nuevas],
               ['Cambian', s.cambian], ['Sin cambio', s.sin_cambio], ['Se eliminan', s.se_eliminan]].map(([k, v]) => (
               <div key={k} className="neu neu-tile px-3 py-2">

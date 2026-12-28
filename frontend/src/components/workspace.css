@@ -1,5 +1,5 @@
-.workspace-page { display: grid; gap: 28px; min-width: 0; }
-.workspace-section { display: grid; gap: 17px; min-width: 0; }
+.workspace-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; min-width: 0; }
+.workspace-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px; min-width: 0; }
 
 .workspace-hero {
   display: grid;
@@ -75,10 +75,12 @@
 
 @media (max-width: 700px) {
   .workspace-page { gap: 22px; }
-  .workspace-hero { grid-template-columns: 1fr; gap: 20px; padding: 24px 20px; }
+  .workspace-hero { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 20px; padding: 24px 20px; }
   .workspace-hero-aside { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 12px; padding: 13px 15px; }
   .workspace-hero-aside strong { margin: 0; font-size: 27px; }
   .workspace-hero-aside small { flex-basis: 100%; margin: 0; }
   .workspace-section-heading { align-items: flex-start; flex-direction: column; }
   .workspace-section-actions { justify-content: flex-start; }
+  .workspace-section-heading > *, .workspace-hero-actions > * { max-width: 100%; min-width: 0; }
+  .workspace-hero-actions :is(button, a), .workspace-section-actions :is(button, a) { white-space: normal; height: auto; min-height: 42px; }
 }

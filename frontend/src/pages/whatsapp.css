@@ -213,3 +213,49 @@
 .wa-hero-side .wa-credit button.neu { color: var(--neu-text); }
 /* Los enlaces-botón (Cancelar, Actualizar saldo) no tienen cara propia: heredan el claro del hero. */
 .wa-hero-side .wa-credit button:not(.neu) { color: inherit; }
+
+.wa-summary-toggle { display: none; }
+
+/* Mismo alto de cabecera al cambiar de pestaña. El estado detallado,
+   el saldo y la preparación se despliegan junto al interruptor. */
+@media (max-width: 1099px) {
+  .wa-switch-row { display: flex; gap: 6px; }
+  .wa-summary-toggle { display: grid; place-items: center; flex: 0 0 44px; border-radius: 12px; color: white; }
+  .wa-summary-toggle[aria-expanded=true] { background: rgb(255 255 255 / 10%); }
+  .wa-page { min-width: 0; overflow-wrap: anywhere; }
+  .wa-page > div { min-width: 0; margin-bottom: 12px; }
+  .wa-tabs, .wa-tab-panel { min-width: 0; }
+  .wa-tabs-list { width: 100%; height: auto; min-height: 52px; }
+  .wa-tabs-list [role=tab] { min-width: 0; padding: 4px 1px; min-height: 44px; flex-direction: column; gap: 3px; font-size: 12px; }
+  .wa-tabs-list .wa-tab-count { position: absolute; top: 0; right: 0; }
+  .wa-tab-panel { margin-top: 6px; }
+  .wa-hero { grid-template-columns: minmax(0, 1fr); }
+  .wa-page[data-compact=true] .wa-hero { display: block; padding: 0; }
+  .wa-page[data-compact=true] .wa-hero-main,
+  .wa-page[data-compact=true] .wa-hero-progress,
+  .wa-page[data-compact=true] .wa-credit,
+  .wa-page[data-compact=true] > .wa-preparation,
+  #wa-bandeja:has(#wa-bandeja-panel) .wa-section-heading { display: none; }
+  .wa-page[data-compact=true] .wa-master { padding-block: 6px; }
+  .wa-inbox-meta { flex-wrap: nowrap; gap: 6px; font-size: 12px; }
+  #wa-bandeja-panel { height: calc(100dvh - 20rem - env(safe-area-inset-bottom)); min-height: 330px; }
+  #wa-bandeja-panel input, .wa-mobile-chat textarea { font-size: 16px; }
+  #wa-bandeja-panel [aria-label="Filtrar conversaciones por estado"] { overflow-x: auto; }
+  .wa-mobile-chat {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    overscroll-behavior: none;
+  }
+  .wa-mobile-chat header { padding: 4px 8px; column-gap: 4px; }
+  .wa-mobile-chat header button { min-height: 44px; }
+  #wa-bandeja-panel [role=listbox] { overscroll-behavior: auto; }
+  .wa-mobile-chat form { padding: 6px 10px; }
+  .wa-mobile-chat textarea { max-height: min(9rem, 25dvh); }
+}
+
+@media (min-width: 768px) and (max-width: 1099px) {
+  #wa-bandeja-panel { height: calc(100dvh - 18rem - env(safe-area-inset-bottom)); }
+}
+@media (max-width: 1099px) and (max-height: 500px) {
+  .wa-mobile-chat header button.neu { width: auto; }
+  .wa-mobile-chat textarea { max-height: 4rem; }
+}

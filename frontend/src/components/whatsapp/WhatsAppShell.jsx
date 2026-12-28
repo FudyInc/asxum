@@ -1,13 +1,21 @@
 import { useId, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
+import MobileChat from './MobileChat'
 import { Button } from '../ui'
 
-export default function WhatsAppShell({ inbox, conversation, customer, defaultCustomerOpen = true }) {
+export default function WhatsAppShell({ inbox, conversation, customer, defaultCustomerOpen = true, mobile, chatOpen, profile, back }) {
   const [open, setOpen] = useState(defaultCustomerOpen)
   const id = useId()
   const reduced = useReducedMotion()
   const ToggleIcon = open ? PanelRightClose : PanelRightOpen
+
+  if (mobile) return (
+    <div data-whatsapp className="min-w-0 flex-1 overflow-hidden rounded-panel border border-(--wa-divider)">
+      {inbox}
+      {chatOpen && <MobileChat profile={profile} back={back} customer={customer}>{conversation}</MobileChat>}
+    </div>
+  )
 
   return (
     // Un solo bloque con divisores, como WhatsApp Web: lista · conversación · ficha.

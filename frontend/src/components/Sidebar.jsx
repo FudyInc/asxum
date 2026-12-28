@@ -1,10 +1,13 @@
 import { showsAttentionQueue } from '../lib/whatsapp-attention'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { mobileDestinations } from '../lib/mobile-nav'
+import ThemeToggle from './ThemeToggle'
+import InstallApp from './InstallApp'
 import { Link, NavLink, useLocation, matchPath } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  LayoutDashboard, Users, GitBranch, Bot, TrendingUp, Briefcase, Settings, Mail, Network, LogOut, Megaphone, X, User, Wallet, AlertTriangle, ShieldCheck, Terminal, SlidersHorizontal, Activity, CheckCheck, ClipboardList, MessageCircle, ClipboardCheck, ChevronDown, Plug, MessagesSquare,
+  Menu, Plus, LayoutDashboard, Users, GitBranch, Bot, TrendingUp, Briefcase, Settings, Mail, Network, LogOut, Megaphone, X, User, Wallet, AlertTriangle, ShieldCheck, Terminal, SlidersHorizontal, Activity, CheckCheck, ClipboardList, MessageCircle, ClipboardCheck, ChevronDown, Plug, MessagesSquare,
 } from 'lucide-react'
 import { Button } from './ui/button'
 import { cn } from '../lib/util'
@@ -54,15 +57,38 @@ export const SECTIONS = [
 ]
 
 /* Escritorio: colapsado muestra solo íconos y se expande al pasar el mouse.
-   Móvil (<md): drawer fijo fuera de pantalla; se abre con el botón del header
+   Móvil (<md): drawer fijo fuera de pantalla; se abre con el botón de la barra inferior
    (mobileOpen/onClose vienen de App) y se cierra al navegar o tocar el fondo. */
-export default function Sidebar({ mobileOpen = false, onClose = () => {}, username = null, fullName = null, role = null, authEnabled = false, client = null }) {
+export default function Sidebar({ mobileOpen = false, onOpen, onRun, onClose = () => {}, username = null, fullName = null, role = null, authEnabled = false, client = null }) {
   const [hover, setHover] = useState(false)
   const open = hover || mobileOpen
   const visibleSections = SECTIONS
     .map((sec) => ({ ...sec, items: sec.items.filter((i) => (!i.solo || i.solo === role) && canSeePage(i.to, role, authEnabled) && (client || !i.to.includes(':id'))) }))
     .filter((sec) => sec.items.length > 0)
   const location = useLocation()
+  const shortcuts = mobileDestinations(visibleSections)
+  const closeButton = useRef(null)
+  const menuButton = useRef(null)
+  const closeDrawer = useRef(onClose)
+  closeDrawer.current = onClose
+  useEffect(() => {
+    if (!mobileOpen) return
+    const desktop = window.matchMedia('(min-width: 48rem)')
+    const close = () => closeDrawer.current()
+    const escape = event => { if (event.key === 'Escape') close() }
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeButton.current?.focus()
+    desktop.addEventListener('change', close)
+    document.addEventListener('keydown', escape)
+    return () => {
+      desktop.removeEventListener('change', close)
+      document.removeEventListener('keydown', escape)
+      document.body.style.overflow = previous
+      menuButton.current?.focus({ preventScroll: true })
+    }
+  }, [mobileOpen])
+  useEffect(() => { closeDrawer.current() }, [location.pathname])
   const [morePreference, setMorePreference] = useState(() => {
     try { return localStorage.getItem(MORE_KEY) === 'true' } catch { return false }
   })
@@ -96,6 +122,22 @@ export default function Sidebar({ mobileOpen = false, onClose = () => {}, userna
   )
   return (
     <>
+      <nav aria-label="Navegación móvil" className="mobile-dock md:hidden" inert={mobileOpen ? '' : undefined}>
+        {shortcuts.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} end className="focus-ring" aria-label={badges[to] > 0 ? label + ', ' + badges[to] + ' pendientes' : label}>
+            <span className="relative">
+              <Icon size={21} />
+              {badges[to] > 0 && <span className="dock-badge" aria-hidden="true">{Math.min(99, badges[to])}{badges[to] > 99 && '+'}</span>}
+            </span>
+            {to === '/aprobar' ? 'Aprobar' : label}
+          </NavLink>
+        ))}
+        <button ref={menuButton} type="button" className="focus-ring" aria-controls="dashboard-menu"
+          aria-expanded={mobileOpen} aria-label="Abrir menú" onClick={onOpen}
+          data-current={!shortcuts.some(item => item.to === location.pathname)}>
+          <Menu size={21} />Menú
+        </button>
+      </nav>
       <AnimatePresence>
         {mobileOpen && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -103,16 +145,16 @@ export default function Sidebar({ mobileOpen = false, onClose = () => {}, userna
         )}
       </AnimatePresence>
 
-      <motion.aside
+      <motion.aside id="dashboard-menu" aria-label="Menú principal"
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         animate={{ width: open ? 240 : 76 }}
         transition={{ type: 'spring', stiffness: 300, damping: 30 }}
         className={cn(
           /* Superficie neu pegada al borde, sin esquinas. */
-          'neu h-screen shrink-0 z-50 rounded-none flex flex-col overflow-hidden',
+          'dashboard-drawer neu h-screen shrink-0 z-50 rounded-none flex flex-col overflow-hidden',
           'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:transition-transform max-md:duration-300',
-          mobileOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full',
+          mobileOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full max-md:invisible',
           'md:sticky md:top-0 md:translate-x-0',
         )}
       >
@@ -125,13 +167,22 @@ export default function Sidebar({ mobileOpen = false, onClose = () => {}, userna
               alt="ASXUM" width={open ? 150 : 36} className="max-w-none shrink-0 hidden dark:block" />
           </Link>
           {mobileOpen && (
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Cerrar menú" className="md:hidden h-8 w-8 text-zinc-500">
+            <Button ref={closeButton} variant="ghost" size="icon" onClick={onClose} aria-label="Cerrar menú" className="md:hidden h-8 w-8 text-zinc-500">
               <X size={18} />
             </Button>
           )}
         </div>
 
         <nav className="p-3 flex-1 min-h-0 space-y-3 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
+          <div className="flex items-center gap-2 md:hidden">
+            {onRun && (
+              <Button variant="soft" className="grow" onClick={() => { onClose(); onRun() }}>
+                <Plus size={16} /> Buscar leads
+              </Button>
+            )}
+            <ThemeToggle />
+          </div>
+          {mobileOpen && <InstallApp />}
           {noRoleAssigned && (
             <div className="flex items-center gap-3 text-amber-700 bg-amber-50 rounded-xl px-3 py-2" title="Sin rol asignado — contacta al administrador">
               <AlertTriangle size={18} className="shrink-0" />

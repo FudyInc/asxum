@@ -22,7 +22,7 @@ function Action({ to, variant = 'soft', children }) {
     const id = to.split('#')[1]
     if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }))
   }
-  return <Button asChild variant={variant} size="sm"><Link to={to} onClick={scroll}>
+  return <Button asChild variant={variant} size="sm" className="max-sm:min-h-10 max-sm:whitespace-normal"><Link to={to} onClick={scroll}>
     {children}<ArrowUpRight size={13} aria-hidden="true" />
   </Link></Button>
 }
@@ -90,7 +90,7 @@ function Featured({ item }) {
   const Icon = unknown ? CircleHelp : ICONS[item.key]
   const tone = unknown ? 'border-dashed border-zinc-400 text-zinc-600'
     : item.urgent ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-champagne/60 bg-champagne/25 text-gold-deep dark:border-champagne/25 dark:bg-champagne/10'
-  return <li className={'flex items-center gap-5 px-6 ' + (unknown ? 'py-4' : 'py-5')}>
+  return <li className={'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 px-4 sm:flex sm:gap-5 sm:px-6 ' + (unknown ? 'py-4' : 'py-5')}>
     <span className={'grid size-11 shrink-0 place-items-center rounded-control border ' + tone}><Icon size={20} aria-hidden="true" /></span>
     <div className="min-w-0 flex-1">
       <Eyebrow>{item.title}</Eyebrow>
@@ -98,7 +98,7 @@ function Featured({ item }) {
         (unknown ? 'text-base text-zinc-700' : 'text-xl ' + (item.urgent ? 'text-rose-700' : 'text-brand'))}>{item.text}</p>
       {item.detail && <p className="mt-1 text-sm text-zinc-600">{item.detail}</p>}
     </div>
-    <div className="flex shrink-0 gap-2">
+    <div className="col-span-2 flex flex-wrap gap-2 sm:shrink-0">
       {item.retry && <Button variant="outline" size="sm" onClick={() => item.retry()}>Reintentar</Button>}
       {item.actions?.map(([label, to]) => <Action key={label} to={to} variant={unknown ? 'soft' : 'primary'}>{label}</Action>)}
     </div>
