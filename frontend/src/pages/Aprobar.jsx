@@ -10,6 +10,7 @@ import { cn } from '../lib/util'
 import { useApp } from '../App'
 import { rise, fade, surface, stagger } from '../lib/motion'
 import { useClientLabel } from '../lib/clientLabels'
+import ClientLogo from '../components/ClientLogo'
 import { draftKey, loadHeld, PROBLEM_TITLE, saveHeld, sendErrorOutcome, sendOutcome, splitDrafts } from '../lib/envio-borrador'
 
 /* La bandeja de aprobación: todo lo que los agentes redactaron solos y espera
@@ -40,7 +41,7 @@ function DraftHeader({ item }) {
         <Icon size={11} className="shrink-0" />
         {o.channel || 'canal sin definir'}
         <span className="text-pewter/60">·</span>
-        {clientLabel(item.client_id)}
+        <ClientLogo id={item.client_id} size={16} />{clientLabel(item.client_id)}
         {item.score != null && <><span className="text-pewter/60">·</span>score {item.score}</>}
       </div>
     </div>

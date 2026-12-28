@@ -40,7 +40,7 @@ export function mostrarBusqueda(n) {
 }
 
 // Sin tildes ni mayúsculas: «máR» encuentra «Mar Austral».
-const normalizar = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+export const normalizar = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 
 /* Filtra por id o por nombre visible. `etiqueta` es la función que da el nombre visible
    (useClientLabel); sin consulta devuelve la lista tal cual. */

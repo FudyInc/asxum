@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Building2, User, CornerDownLeft, Loader2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { CommandDialog, Command, CommandInput, CommandList, CommandEmpty, CommandItem, CommandShortcut } from './ui/command'
 import { useClientLabel } from '../lib/clientLabels'
+import { normalizar } from '../lib/clientes-tarjeta'
+import ClientLogo from './ClientLogo'
 
 const MIN_LEAD_QUERY = 2
 const DEBOUNCE_MS = 300
+const HEADINGS = { client: 'Negocios', page: 'Páginas', lead: 'Leads' }
 
 /* Buscador rápido (Cmd/Ctrl+K): salta entre páginas, cambia de cliente, y —si
    el texto no matchea ninguna página/cliente conocido— busca leads del
@@ -19,6 +22,7 @@ export default function CommandPalette({ open, onClose, pages, clients, currentC
   const [leadResults, setLeadResults] = useState([])
   const [leadSearching, setLeadSearching] = useState(false)
   const inputRef = useRef(null)
+  const listRef = useRef(null)
 
   useEffect(() => {
     if (open) {
@@ -29,14 +33,14 @@ export default function CommandPalette({ open, onClose, pages, clients, currentC
 
   // Páginas y clientes conocidos — coincidencia local, instantánea.
   const knownItems = useMemo(() => {
-    const needle = q.trim().toLowerCase()
+    const needle = normalizar(q)
     const pageItems = pages
-      .filter((p) => !needle || p.label.toLowerCase().includes(needle))
+      .filter((p) => !needle || normalizar(p.label).includes(needle))
       .map((p) => ({ kind: 'page', key: 'p:' + p.path, label: p.label, path: p.path }))
     const clientItems = scoped ? [] : (clients || [])
-      .filter((c) => !needle || c.toLowerCase().includes(needle) || clientLabel(c).toLowerCase().includes(needle))
+      .filter((c) => !needle || normalizar(c).includes(needle) || normalizar(clientLabel(c)).includes(needle))
       .map((c) => ({ kind: 'client', key: 'c:' + c, id: c, label: clientLabel(c) }))
-    return [...pageItems, ...clientItems]
+    return [...clientItems, ...pageItems]
   }, [q, pages, clients, scoped, clientLabel])
 
   // Solo se busca un lead cross-cliente cuando el texto no matchea nada
@@ -70,6 +74,12 @@ export default function CommandPalette({ open, onClose, pages, clients, currentC
 
   useEffect(() => { setActive(0) }, [q, leadResults])
 
+  // Con el teclado, el resultado activo siempre queda a la vista.
+  const move = (next) => {
+    setActive(next)
+    listRef.current?.querySelectorAll('[role=option]')[next]?.scrollIntoView({ block: 'nearest' })
+  }
+
   const choose = (item) => {
     if (!item) return
     if (item.kind === 'page') onNavigate(item.path)
@@ -79,8 +89,8 @@ export default function CommandPalette({ open, onClose, pages, clients, currentC
   }
 
   const onKeyDown = (e) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(i + 1, items.length - 1)) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)) }
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(Math.max(0, Math.min(active + 1, items.length - 1))) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(Math.max(active - 1, 0)) }
     else if (e.key === 'Enter') { e.preventDefault(); choose(items[active]) }
     else if (e.key === 'Escape') onClose()
   }
@@ -100,19 +110,21 @@ export default function CommandPalette({ open, onClose, pages, clients, currentC
             : <CommandShortcut>esc</CommandShortcut>}
         />
 
-        <CommandList>
+        <div ref={listRef}><CommandList>
           {items.length === 0 && !leadSearching && (
             <CommandEmpty>{shouldSearchLeads ? 'Ningún lead coincide.' : 'Sin resultados.'}</CommandEmpty>
           )}
           {items.map((item, i) => (
+            <Fragment key={item.key}>
+            {item.kind !== items[i - 1]?.kind && <div role="presentation" className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.13em] text-pewter">{HEADINGS[item.kind]}</div>}
             <CommandItem
-              key={item.key}
               active={i === active}
               onMouseEnter={() => setActive(i)}
               onClick={() => choose(item)}
             >
               {item.kind === 'page' && <ArrowRight size={15} className={i === active ? 'text-gold-deep' : 'text-zinc-400'} />}
-              {item.kind === 'client' && <Building2 size={15} className={i === active ? 'text-gold-deep' : 'text-zinc-400'} />}
+              {item.kind === 'client' && <ClientLogo id={item.id} size={26}
+                fallback={<span className="grid w-[26px] shrink-0 place-items-center"><Building2 size={15} className={i === active ? 'text-gold-deep' : 'text-zinc-400'} /></span>} />}
               {item.kind === 'lead' && <User size={15} className={i === active ? 'text-gold-deep' : 'text-zinc-400'} />}
               <span className="flex-1 min-w-0">
                 <span className="block truncate capitalize">{item.label}</span>
@@ -122,12 +134,13 @@ export default function CommandPalette({ open, onClose, pages, clients, currentC
                 <span className="text-[10px] font-semibold text-gold-deep bg-accent/25 px-1.5 py-0.5 rounded-full shrink-0">actual</span>
               )}
               {item.kind === 'lead' && !scoped && (
-                <span className="text-[10px] font-semibold text-pewter bg-pewter/10 px-1.5 py-0.5 rounded-full shrink-0 capitalize">{clientLabel(item.clientId)}</span>
+                <span className="text-[10px] font-semibold inline-flex items-center gap-1 text-pewter bg-pewter/10 px-1.5 py-0.5 rounded-full shrink-0 capitalize"><ClientLogo id={item.clientId} size={16} />{clientLabel(item.clientId)}</span>
               )}
               {i === active && <CornerDownLeft size={13} className="text-zinc-300 shrink-0" />}
             </CommandItem>
+            </Fragment>
           ))}
-        </CommandList>
+        </CommandList></div>
       </Command>
     </CommandDialog>
   )

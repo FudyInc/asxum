@@ -15,6 +15,7 @@ import { WorkspaceHero, WorkspaceSectionHeading } from '../components/WorkspaceH
 import { useApp } from '../App'
 import { rise, fade, surface, stagger } from '../lib/motion'
 import { useClientLabel } from '../lib/clientLabels'
+import ClientLogo from '../components/ClientLogo'
 
 const OPEN = ['new', 'qualified', 'contacted', 'nurturing', 'replied', 'meeting']
 const CLOSED = ['won', 'lost', 'disqualified']
@@ -234,7 +235,7 @@ function NeedsAttention({ clients, setClient }) {
           {rows.map((r) => (
             <button key={r.client} onClick={() => jump(r.client)}
               className="focus-ring neu neu-tile neu-active-sink w-full flex items-center justify-between gap-3 px-3 py-2 text-sm text-left">
-              <span className="font-medium capitalize truncate">{clientLabel(r.client)}</span>
+              <span className="flex min-w-0 items-center gap-2.5"><ClientLogo id={r.client} /><span className="font-medium capitalize truncate">{clientLabel(r.client)}</span></span>
               <span className="text-xs text-gold-deep font-semibold shrink-0">
                 {r.n} {r.n === 1 ? 'lead respondió' : 'leads respondieron'} en 24h
               </span>

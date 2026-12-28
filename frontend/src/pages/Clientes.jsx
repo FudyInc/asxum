@@ -16,6 +16,7 @@ import { canSeePage } from '../lib/roles'
 import { rise, fade, surface, stagger, overlay, dialog } from '../lib/motion'
 import { WorkspaceHero, WorkspaceSectionHeading } from '../components/WorkspaceHero'
 import { useClientLabel } from '../lib/clientLabels'
+import ClientLogo from '../components/ClientLogo'
 import { resumenAgente, textoPasos, mostrarBusqueda, filtrarClientes, rutaOnboarding } from '../lib/clientes-tarjeta'
 
 const clp = (n) => '$' + Math.round(n || 0).toLocaleString('es-CL')
@@ -142,7 +143,10 @@ function ClienteCard({ cuenta: a, plans, nombre, veOnboarding, onPlan, onAbrir, 
   return (
     <Card interactive className="p-6 h-full flex flex-col">
       <div className="flex items-start justify-between gap-3">
-        <SectionTitle className="capitalize text-base min-w-0 truncate">{nombre}</SectionTitle>
+        <div className="flex min-w-0 items-center gap-3">
+          <ClientLogo id={a.client} size={40} />
+          <SectionTitle className="capitalize text-base min-w-0 truncate">{nombre}</SectionTitle>
+        </div>
         {cargando ? <Skeleton className="h-5 w-14" />
           : veOnboarding && <Badge color={COLOR_ESTADO[resumen.estado]} className="shrink-0">{resumen.palabra}</Badge>}
       </div>
