@@ -12,6 +12,19 @@ from . import config
 from .crm import CRM
 
 
+# Direcciones evidentes en un texto que se guarda o se comparte. «Los Aromos 1234» sí; «Para
+# 20 m² son 120 pastelones» no: borrar las cantidades dejaría el ejemplo sin sentido.
+_NO_ES_CALLE = (r"(?!(?:Para|Son|Ser[ií]an?|Necesit\w+|Tenemos|Tengo|Quiero|Hay|De|Desde|Hasta|Por|En|Con|Hola|Cada|"
+                r"Unos|Unas|Como|Total|Lleva\w*|Mide\w*|Cuesta\w*|Vale\w*|Sale\w*|Pesa\w*|A|Y|El|La|Los|Las|Somos|"
+                r"Bordes?|Pastel[oó]n(?:es)?|Esquinas?|Durmientes?)\s+(?:#|n[º°.]?\s*)?\d)")
+DIRECCION = re.compile(
+    r"\b(?i:direcci[oó]n|domicilio|calle|avenida|av(?:da)?|pasaje|pje|camino|carretera|diagonal|departamento|"
+    r"depto|dpto|parcela|vivo\s+en|despach(?:ar|o)\s+a)\b[^\n;]*"
+    r"|\b" + _NO_ES_CALLE + r"(?:[A-ZÁÉÍÓÚÑ][\wáéíóúüñ-]*[ \t]+){1,5}(?:#|[nN][º°.]?\s*)?\d{1,6}\b"
+    r"(?!\s*(?:[x×%]|(?i:m2|m²|mts?|m|metros?|cm|kg|kilos?|piezas?|unidades|pastel\w+|bordes?|esquinas?|losetas?|d[ií]as?|"
+    r"horas?|cuotas?)\b)|[.,]\d)[^\n;.]*")
+
+
 def propio(client):
     return client in config.PRIVACIDAD_PROPIOS
 

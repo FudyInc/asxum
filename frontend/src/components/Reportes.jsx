@@ -45,8 +45,8 @@ export function Reportar({ client, chat, mensaje, largo }) {
         </label>}
         {enviar.isError && <p role="alert">{enviar.error.message}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button disabled={enviar.isPending} onClick={() => dialog.current.close()}>Cancelar</Button>
-          {visto && <Button disabled={enviar.isPending} onClick={() => { revisar(null); enviar.reset() }}>Editar</Button>}
+          <Button variant="soft" disabled={enviar.isPending} onClick={() => dialog.current.close()}>Cancelar</Button>
+          {visto && <Button variant="soft" disabled={enviar.isPending} onClick={() => { revisar(null); enviar.reset() }}>Editar</Button>}
           <Button variant="accent" disabled={enviar.isPending} onClick={() => enviar.mutate()}>
             {visto ? 'Confirmar y enviar' : 'Revisar antes de enviar'}
           </Button>

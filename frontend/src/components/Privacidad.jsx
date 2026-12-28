@@ -60,7 +60,7 @@ export function PermisoConversaciones({ client }) {
   return <Card className="p-6 space-y-3 text-sm">
     <SectionTitle>Privacidad de tus conversaciones</SectionTitle>
     <p>Para ayudarte a revisar cómo responde tu agente, el equipo de ASXUM puede leer los mensajes y archivos de tus clientes y responder desde el panel. Acceso restringido y registrado.</p>
-    <p>{data.activo ? 'El permiso vence' : 'Si das permiso ahora, vence'} el {fecha(data.vence || data.hasta)}. Puedes retirarlo cuando quieras.</p>
+    <p>{data.activo ? 'El permiso vence' : 'Si das permiso ahora, vence'} el {fecha(data.vence || data.hasta)} Puedes retirarlo cuando quieras.</p>
     {data.inicial && !data.activo && <p>Cambia tu contraseña inicial para poder dar permiso.</p>}
     <Button className="max-w-full whitespace-normal h-auto" variant="soft"
       disabled={cambio.isPending || (data.inicial && !data.activo)} onClick={() => cambio.mutate(!data.activo)}>

@@ -181,6 +181,19 @@ class Panel(Base):
             firma.assert_called_once()
 
 
+class Direcciones(unittest.TestCase):
+    def test_oculta_direcciones_y_conserva_las_cantidades(self):
+        from zero import aprendiz, reportes
+        for limpiar in (aprendiz.limpiar, lambda t: reportes.limpiar(t, [])):
+            for t in ("Vivo en Los Aromos 1234, Maipú", "Es Los Aromos 1234, Maipú", "Av. Pajaritos 55 depto 4",
+                      "mi dirección es los aromos 1234", "Maipú 345", "Manuel Montt #1200"):
+                self.assertNotRegex(limpiar(t), r"\d{2}", t)
+            for t in ("Para 20 m2 son 120 pastelones de Laja española.", "Son 48 bordes y 4 esquinas.",
+                      "Atendemos de 9 a 18.", "La esquina ballena mide 50x40.", "Serían 48 bordes",
+                      "Laja 40x40 para el patio", "La piscina de 8x4 lleva 48 bordes"):
+                self.assertEqual(limpiar(t), t)
+
+
 class Registro(unittest.TestCase):
     def test_topes(self):
         import tempfile

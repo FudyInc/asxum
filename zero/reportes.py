@@ -5,7 +5,7 @@ import hashlib
 import re
 import unicodedata
 
-from . import config, saldo
+from . import config, privacidad, saldo
 
 
 def huella(cliente, mensaje):
@@ -30,10 +30,7 @@ def registrar_envio(memory, cliente, contacto, entrega):
 
 _PRIVADO = re.compile(
     r"(?:https?://|www\.)\S+|(?<![\w.+%-])[\w.+%-]+@[^\s,;]+|\b(?:[\w-]+\.)+[a-z]{2,}\b\S*"
-    r"|(?<!\w)(?:\+?\(?\d[\s().-]*){6,}\d"
-    r"|\b(?:direcci[oó]n|domicilio|calle|avenida|av(?:da)?|pasaje|pje|camino|ruta|diagonal|"
-    r"departamento|depto|dpto|parcela|esquina)\b[^\n;]*"
-    r"|\b(?-i:(?:[A-ZÁÉÍÓÚÑ][a-záéíóúüñ]+[ \t]+){1,5})(?:#|n[º°.]?\s*)?\d{1,6}\b[^\n;]*",
+    r"|(?<!\w)(?:\+?\(?\d[\s().-]*){6,}\d",
     re.I,
 )
 
@@ -41,7 +38,7 @@ _PRIVADO = re.compile(
 def limpiar(texto, nombres):
     oculto = config.REPORTES["oculto"]
     texto = unicodedata.normalize("NFC", texto or "")
-    texto = _PRIVADO.sub(oculto, texto)
+    texto = privacidad.DIRECCION.sub(oculto, _PRIVADO.sub(oculto, texto))
 
     def sin_acentos(valor):
         return "".join(c for c in unicodedata.normalize("NFD", valor.casefold())

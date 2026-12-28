@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, planes
+from . import config, planes, privacidad
 
 estado_lock = threading.RLock()
 _ESQUEMA = """
@@ -133,10 +133,6 @@ def descartar(cliente, ident):
 
 _CORREO = re.compile(r"[^\s@]+@[^\s@]+")
 _TELEFONO = re.compile(r"\+?\s*\(?(?:\d[\s()./-]*){6,}\d")
-_DIRECCION = re.compile(
-    r"\b(?:direcci[oó]n|domicilio|calle|avenida|av(?:da)?|pasaje|pje|camino|ruta|carretera|"
-    r"departamento|depto|vivo en|despach(?:ar|o) a)\b[^\n]*|"
-    r"\b(?:[A-ZÁÉÍÓÚÑ][\wáéíóúñ-]*[ ]+){1,5}(?:(?:#|n[°º.]?)\s*)?\d{1,6}\b[^\n]*", re.I)
 
 
 def limpiar(texto):
@@ -146,7 +142,7 @@ def limpiar(texto):
     if "@" in texto:
         texto = _CORREO.sub("[correo]", texto)
     texto = _TELEFONO.sub(" [teléfono]", texto)
-    return _DIRECCION.sub("[dirección]", texto).strip()[:config.APRENDIZ_MAX_CAMPO]
+    return privacidad.DIRECCION.sub("[dirección]", texto).strip()[:config.APRENDIZ_MAX_CAMPO]
 
 
 def _palabras(texto):
