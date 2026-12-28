@@ -211,7 +211,10 @@ export default function Pipeline() {
       <section className="workspace-section" aria-label="Tablero de etapas">
         <WorkspaceSectionHeading
           title="Etapas"
-          description="Arrastra una tarjeta a otra columna o pasa el mouse sobre ella para abrir el chat, avanzarla o descartarla. Haz clic para ver el detalle."
+          description={<>
+            <span className="pointer-coarse:hidden">Arrastra una tarjeta a otra columna o pasa el mouse sobre ella para abrir el chat, avanzarla o descartarla. Haz clic para ver el detalle.</span>
+            <span className="hidden pointer-coarse:inline">Desliza hacia el lado para ver las etapas. Toca una tarjeta para ver el detalle o cambia su etapa con el selector.</span>
+          </>}
         >
           <div className="flex items-center gap-2 flex-wrap">
             <Button variant="soft" onClick={() => refetch()} disabled={isFetching} aria-busy={isFetching}>
@@ -312,7 +315,7 @@ export default function Pipeline() {
               key={stage}
               variants={fade}
               {...dropProps}
-              className={'flex-1 basis-0 min-w-[9.25rem] rounded-xl p-2 transition-colors ' + fondo}
+              className={'flex-1 basis-0 min-w-[9.25rem] max-md:min-w-[72vw] rounded-xl p-2 transition-colors ' + fondo}
             >
               <div className="flex items-center gap-1.5 px-1 pt-1 text-xs font-semibold" style={{ color: m.c }}>
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: m.c }} />
@@ -393,7 +396,7 @@ export default function Pipeline() {
                           y sin esto el teclado no tendría cómo mover un lead. */}
                       <StageSelect value={r.stage} onClick={(e) => e.stopPropagation()} onChange={(e) => move(r.key, e.target.value)}
                         draggable={false}
-                        aria-label={`Etapa de ${identity.title}`} className="max-w-full py-0.5 pl-2 pr-6 text-[11px]" />
+                        aria-label={`Etapa de ${identity.title}`} className="max-w-full py-0.5 pl-2 pr-6 text-[11px] max-md:min-h-9" />
                     </div>
                   </motion.div>
                 )})}

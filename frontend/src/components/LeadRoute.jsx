@@ -88,12 +88,14 @@ function FullRoute({ route }) {
         {steps.map((s) => (
           <div key={s.stage} className="px-0.5 text-center">
             <div className={'text-[10px] leading-tight ' +
+              /* En el teléfono siete etiquetas se montan unas sobre otras: queda la actual. */
+              (s.current ? 'max-sm:whitespace-nowrap max-sm:flex max-sm:justify-center ' : 'max-sm:sr-only ') +
               (s.current ? 'font-semibold text-zinc-700' : s.done ? 'text-zinc-500' : 'text-zinc-300')}>
               {s.label}
             </div>
             {/* Sin fecha no se escribe nada: `new` no deja evento y `advance` puede
                 saltarse pasos. Un guion de relleno se leería como dato faltante. */}
-            {s.at && <div className="text-[10px] text-zinc-400 tabular-nums mt-0.5">{s.at}</div>}
+            {s.at && <div className="text-[10px] text-zinc-400 tabular-nums mt-0.5 max-sm:hidden">{s.at}</div>}
           </div>
         ))}
       </div>

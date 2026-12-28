@@ -9,7 +9,8 @@ import { chatDeLead, etapaDescarte, siguienteEtapa } from '../lib/pipeline-vista
  * Flota sobre el borde superior de la tarjeta (no ocupa espacio en el flujo: aparecer
  * no mueve nada, y no tapa el nombre ni el puntaje) y se ve con hover o cuando el
  * foco del teclado está dentro de la tarjeta (`group-focus-within`). Los clics se
- * cortan aquí para que no abran el detalle.
+ * cortan aquí para que no abran el detalle. En pantallas táctiles no hay hover: se
+ * abre el detalle con un toque y la etapa se cambia con el selector de la tarjeta.
  *
  * Qué se ofrece lo decide lib/pipeline-vista.js; esto solo dibuja y avisa.
  */
@@ -38,7 +39,7 @@ export default function PipelineCardActions({ lead, nombre, ocupado, onChat, onM
       role="toolbar"
       aria-label={`Acciones de ${nombre}`}
       onClick={cortar}
-      className="neu-ground neu-overlay absolute right-2 -top-4 z-10 flex items-center gap-0.5 rounded-full  p-0.5 opacity-0 pointer-events-none translate-y-0.5 [transition:opacity_.15s,translate_.15s] group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-y-0"
+      className="pointer-coarse:hidden neu-ground neu-overlay absolute right-2 -top-4 z-10 flex items-center gap-0.5 rounded-full  p-0.5 opacity-0 pointer-events-none translate-y-0.5 [transition:opacity_.15s,translate_.15s] group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-y-0"
     >
       {acciones.map(({ key, icon: Icon, label, run, mueve, peligro }) => (
         <Tooltip key={key}>
