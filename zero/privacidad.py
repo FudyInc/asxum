@@ -22,7 +22,12 @@ DIRECCION = re.compile(
     r"depto|dpto|parcela|vivo\s+en|despach(?:ar|o)\s+a)\b[^\n;]*"
     r"|\b" + _NO_ES_CALLE + r"(?:[A-ZÁÉÍÓÚÑ][\wáéíóúüñ-]*[ \t]+){1,5}(?:#|[nN][º°.]?\s*)?\d{1,6}\b"
     r"(?!\s*(?:[x×%]|(?i:m2|m²|mts?|m|metros?|cm|kg|kilos?|piezas?|unidades|pastel\w+|bordes?|esquinas?|losetas?|d[ií]as?|"
-    r"horas?|cuotas?)\b)|[.,]\d)[^\n;.]*")
+    r"horas?|cuotas?)\b)|[.,]\d)[^\n;.]*"
+    # «los aromos 1234, maipu»: en WhatsApp casi nadie usa mayúsculas.
+    r"|(?i:\b(?:los|las|el|la|san|santa|santo|do[nñ]a?|general|gral|villa)\s+(?:[^\W\d_]+\s+){1,3}"
+    r"(?<!\bson\s)(?<!\bunos\s)(?<!\bunas\s)(?<!\bes\s)(?<!\bde\s)(?<!\ba\s)(?<!\bcuesta\s)(?<!\bvale\s)"
+    r"(?:#|n[º°.]?\s*)?\d{3,5}\b(?!\s*(?:[x×%]|(?:m2|m²|mts?|m|metros?|cm|kg|kilos?|piezas?|unidades|pastel\w+|bordes?|"
+    r"esquinas?|losetas?|d[ií]as?|horas?|cuotas?|pesos)\b)|[.,]\d)[^\n;.]*)")
 
 
 def propio(client):

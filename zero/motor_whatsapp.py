@@ -65,5 +65,4 @@ class MotorWhatsApp(FallbackBackend):
 
 def derivacion(resp, *, ultimo=False):
     if isinstance(resp, ErrorClaude) and (ultimo or not resp.reintentar):
-        return {"reply": "", "intent": "handoff", "gap_reason": config.WHATSAPP_SIN_CLAUDE,
-                "sin_claude": True}
+        return {"reply": "", "intent": "handoff", "gap_reason": config.WHATSAPP_SIN_CLAUDE}

@@ -2,6 +2,18 @@
   "version": 1,
   "entries": [
     {
+      "id": "2026-12-27-agente-clientes-bloque-a",
+      "date": "2026-12-27",
+      "type": "change",
+      "title": "Agente de WhatsApp para negocios clientes: Aprendiz, privacidad y productos de fábrica",
+      "origin": "Diego autorizó el bloque A y pidió repartirlo en terminales con Codex.",
+      "summary": "El negocio aprueba cada respuesta y sus correcciones guían solo a su agente. Los chats quedan cerrados para ASXUM salvo permiso temporal con registro. Sin Claude, el chat pasa a una persona. El negocio puede reportar una mala respuesta y acepta un aviso antes de vincular WhatsApp. Un negocio puede usar los datos y fórmulas de fábrica sin heredar cómo atiende otro.",
+      "status": "Verificado en local. Sin publicar.",
+      "scope": "WhatsApp, Conectar, Clientes y API",
+      "evidence": "3022 pruebas Python y 149 de frontend, compilación y recorrido en Chromium con datos inventados como cliente y administrador. Dos revisiones independientes con hallazgos corregidos.",
+      "pending": "Publicar, reiniciar el servidor y probar respuestas con Claude, con autorización previa del gasto."
+    },
+    {
       "id": "2026-12-24-marca-asxum",
       "date": "2026-12-24",
       "type": "change",

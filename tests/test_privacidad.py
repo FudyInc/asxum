@@ -96,6 +96,18 @@ class Panel(Base):
         self.assertEqual(self.http.get("/api/conectar/reportes/mensajes?client=amigo&chat=x",
                                        headers=self.admin).status_code, 403)
 
+    def test_el_chat_de_prueba_no_muestra_ejemplos_sin_permiso(self):
+        visto = []
+        self.poner(patch("api._agents_whatsapp", return_value=({}, "live")))
+        self.poner(patch("zero.planes.es_prepago", return_value=False))
+        self.poner(patch("api.Zero.converse_result", side_effect=lambda *a, **k: visto.append(k["ejemplos"]) or {"reply": "ok"}))
+        probar = lambda c: self.http.post("/api/whatsapp/simulate", headers=self.admin,
+                                          json={"client": c, "message": "hola"}).status_code
+        self.assertEqual(probar("amigo"), 200)
+        self.cambiar(True)
+        self.assertEqual((probar("amigo"), probar("zeroai")), (200, 200))
+        self.assertEqual(visto, [False, True, True])
+
     def test_clave_inicial_y_reinicio(self):
         for accion in ["creación de acceso", "cambio de contraseña"]:
             d = self.http.post("/api/accesos?client=amigo", headers=self.admin, json={"usuario": "acme"}).json()
@@ -186,10 +198,10 @@ class Direcciones(unittest.TestCase):
         from zero import aprendiz, reportes
         for limpiar in (aprendiz.limpiar, lambda t: reportes.limpiar(t, [])):
             for t in ("Vivo en Los Aromos 1234, Maipú", "Es Los Aromos 1234, Maipú", "Av. Pajaritos 55 depto 4",
-                      "mi dirección es los aromos 1234", "Maipú 345", "Manuel Montt #1200"):
+                      "mi dirección es los aromos 1234", "los aromos 1234, maipu", "en la florida 4567", "Maipú 345", "Manuel Montt #1200"):
                 self.assertNotRegex(limpiar(t), r"\d{2}", t)
             for t in ("Para 20 m2 son 120 pastelones de Laja española.", "Son 48 bordes y 4 esquinas.",
-                      "Atendemos de 9 a 18.", "La esquina ballena mide 50x40.", "Serían 48 bordes",
+                      "Atendemos de 9 a 18.", "La esquina ballena mide 50x40.", "Serían 48 bordes", "los bordes son 480", "los pastelones cuesta 2800",
                       "Laja 40x40 para el patio", "La piscina de 8x4 lleva 48 bordes"):
                 self.assertEqual(limpiar(t), t)
 

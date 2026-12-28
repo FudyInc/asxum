@@ -56,8 +56,18 @@ _NIEGA = (r"\b(?:no|sin|ni|tampoco|en\s+vez\s+de|en\s+lugar\s+de)\s+(?:(?:me|lo|
 # «no quiero el borde ballena», «sin extensión», «ballena no.»: lo rechazado no es el pedido.
 _NEGADO = re.compile(_NIEGA + r"(?:(?:bordes?|pastel[oó]n(?:es)?|modelo|de|con|el|la)\s+)*" + _PALABRA_MODELO + r"\b|\b" +
                      _PALABRA_MODELO + r"\s+no\b(?=\s*(?:[.,;!]|$))", re.I)
-_SIN_BORDE = re.compile(_NIEGA + r"bordes?\b", re.I)
-_SIN_PASTELON = re.compile(_NIEGA + r"pastel[oó]n(?:es)?\b", re.I)
+_YA_TIENE = r"|\bya\s+(?:tengo|tiene|tenemos|compr[eé]|puse|instal[eé])\s+(?:(?:los?|el|mis?|unos)\s+)?"
+_SIN_BORDE = re.compile(_NIEGA + r"bordes?\b" + _YA_TIENE + r"bordes?\b", re.I)
+_SIN_PASTELON = re.compile(_NIEGA + r"pastel[oó]n(?:es)?\b" + _YA_TIENE + r"pastel[oó]n(?:es)?\b", re.I)
+# La fórmula es para una piscina completa: un lado, unas piezas de reposición o varias piscinas, no.
+_PARCIAL = re.compile(
+    r"\b[1-3]\s+(?:de\s+los\s+)?(?:lados?|costados?|orillas?|extremos?)\b|\bun\s+(?:solo\s+)?(?:lado|costado)\b|"
+    r"\b(?:solo|solamente|cambiar|reponer|reemplazar|faltan?|rompi\w*|quebr\w*|trizad\w*)\b[^.;]{0,25}?"
+    r"\b(?:\d+|algunos|unos|un)\s+bordes?\b|"
+    r"\bsolo\b[^.;]{0,20}\b(?:lados?|costados?|orillas?|largos?|anchos?|frente)\b", re.I)
+_VARIAS_PISCINAS = re.compile(r"\b(?:[2-9]|\d{2,}|varias)\s+piscinas\b|\bpiscinas?\b[^.;]{0,40}\by\s+otra\b", re.I)
+_LADO = re.compile(r"\b(?:largo|ancho)\b[^\d.;]{0,12}(\d{1,2}(?:[.,]\d{1,2})?)\b(?!\s*(?:x|×|por|cm)\b)|"
+                   r"(?<![\d.,x×])\b(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:m(?:ts?|etros?)?\.?\s*)?(?:de\s+)?(?:largo|ancho)\b", re.I)
 _SIN_FORMA = re.compile(r"\bno\s+(?:es\s+)?(?:una\s+)?(?:piscina\s+)?(?:ovalad[ao]|circular|redond[ao]|irregular|"
                         r"(?:en|de|tipo)\s+l\b)", re.I)
 _DURMIENTE = re.compile(r"\bdurmientes?\b", re.I)
@@ -71,7 +81,7 @@ _PREGUNTA_AREA = re.compile(r"m²|\bm2\b|metros?\s+cuadrados?|superficie|cubrir"
 
 # Cantidades de piezas en una respuesta: «36 bordes», «50 de los bordes», «Bordes: 50», «son 52 en total».
 _PIEZA = (r"(?:contraesquinas?|esquinas?|bordes?|curv[ao]s?|extensi[oó]n(?:es)?|pastel[oó]n(?:es)?|piezas?|unidades|"
-          r"losetas?|palmetas?|baldosas?|lozas?|cer[aá]micas?)")
+          r"losetas?|palmetas?|baldosas?|lozas?|cer[aá]micas?|ballenas?|rectos?|lajas?)")
 _NO_CUENTA = r"(?!(?:cm|mm|m|mts?|metros?|kg|kilos?|d[ií]as?|horas?|modelos?|tipos?|colores|medidas|opciones)\b)"
 _FIN = r"(?=\s*(?:en\s+total\b|[;!?)]|[.,](?!\d)|y\b|$))"
 _PIEZAS = (
@@ -79,7 +89,7 @@ _PIEZAS = (
                _PIEZA + r")\b", re.I),
     re.compile(r"\b(?P<pieza>" + _PIEZA + r")(?:\s+\w+){0,3}\s*[:=]\s*(\d{1,5})" + _FIN, re.I),
 )
-_TOTAL = re.compile(r"\b(?:son|ser[ií]an|necesitar?[ií]?a?|llevar?[ií]?a?|total(?:\s+de)?\s*:?)\s+(\d{1,4})" + _FIN, re.I)
+_TOTAL = re.compile(r"\b(?:unos|unas|aprox\w*|son|ser[ií]an|necesitar?[ií]?a?|llevar?[ií]?a?|total(?:\s+de)?\s*:?)\s+(\d{1,4})" + _FIN, re.I)
 
 
 def plantilla(memory: Any, client_id: str) -> str:
@@ -121,8 +131,16 @@ def _medidas(textos: List[str]) -> Tuple[Optional[Tuple[Any, Any]], str]:
     mensaje trae dos medidas distintas no se elige ninguna: se pregunta."""
     for t in textos:
         pares = [m for m in _PAR.finditer(t) if not _es_pieza(m)]
+        # «8 de largo y 4 de ancho», o la corrección de un solo lado: «no, el largo es 9».
+        sueltos = [a or b for a, b in _LADO.findall(_PAR.sub(" ; ", t)) if float((a or b).replace(",", ".")) < 16]
         if not pares:
+            if len(sueltos) == 2:
+                return pool_dimensions([" x ".join(sueltos)])
+            if sueltos:
+                return None, ""
             continue
+        if any(x not in g for x in sueltos for g in [pares[-1].groups()]):
+            return None, "varias"
         if len({m.groups() for m in pares}) > 1:
             return None, "varias"
         m = pares[0]        # solo el par: lo demás del mensaje no puede hacerlo pasar por otra cosa
@@ -180,6 +198,10 @@ def _forma(turnos: List[Dict[str, Any]], textos: List[str]) -> Tuple[Optional[st
 
 
 def _bordes(turnos: List[Dict[str, Any]], textos: List[str]) -> Dict[str, Any]:
+    if any(_PARCIAL.search(t) for t in textos):
+        return {"motivo": "es un pedido parcial, no la piscina completa"}
+    if any(_VARIAS_PISCINAS.search(t) for t in textos):
+        return {"motivo": "son varias piscinas"}
     medidas, pregunta = _medidas([t for t in textos if re.search(r"\bpiscinas?\b", t, re.I) or
                                   not (_OTRO_LUGAR.search(t) or _CUBRE.search(t))])
     modelo = _modelo_borde(textos)
@@ -340,7 +362,9 @@ def cantidades_ajenas(respuesta: str, calculo: Dict[str, Any], message: str,
             if n not in validas | fabrica:
                 ajenas.append(n)
     if calculo:
-        ajenas += [n for n in _TOTAL.findall(t) if n not in validas]
+        ajenas += [n for frase in re.split(r"[.;!?\n]\s", t)
+                   if not re.search(r"\b(?:colores|modelos?|tipos?|medidas|d[ií]as?|horas?|a[nñ]os)\b", frase, re.I)
+                   for n in _TOTAL.findall(frase) if n not in validas]
     return list(dict.fromkeys(ajenas))
 
 

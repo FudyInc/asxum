@@ -96,6 +96,24 @@ class CalculoTest(unittest.TestCase):
         self.assertEqual(len(self.lineas("ya", con_extension)), 3)
         self.assertEqual(self.lineas("mejor sin extensión", con_extension), [48, 4])
 
+    def test_obra_parcial_o_varias_piscinas_van_a_una_persona(self):
+        for m in ("borde ballena para 3 lados de la piscina rectangular de 8x4",
+                  "piscina rectangular 8x4 borde recto, solo por los dos lados largos",
+                  "quiero cambiar solo 10 bordes rectos de mi piscina rectangular 8x4",
+                  "tengo 2 piscinas rectangulares de 8x4, borde recto"):
+            self.assertIn("motivo", fabrica.calcular(m, []), m)
+
+    def test_corrige_un_lado_y_lee_largo_y_ancho(self):
+        previo = chat("piscina rectangular 8x4 borde recto", "Son 48")
+        self.assertIn("largo", fabrica.calcular("no perdón, el largo es 9", previo)["falta"][0])
+        self.assertIn("largo", fabrica.calcular("piscina rectangular 8x4 borde recto, no perdón, el largo es 9", [])["falta"][0])
+        self.assertEqual(self.lineas("piscina rectangular borde recto, 8 de largo y 4 de ancho"), [48, 4])
+        self.assertEqual(self.lineas("piscina rectangular borde recto, largo 8 m y ancho 4 m"), [48, 4])
+
+    def test_lo_que_ya_tiene_no_se_vuelve_a_pedir(self):
+        self.assertEqual(fabrica.calcular("ya tengo borde, solo quiero pastelón laja para 15 m2", []),
+                         {"lineas": [(90, "pastelones Laja española")], "nota": ""})
+
     def test_no_elige_por_el_cliente(self):
         self.assertIn("modelo", fabrica.calcular("no sé si ballena o recto, piscina rectangular 8x4", [])["falta"][0])
         previo = chat("piscina rectangular 8x4 borde ballena", "Ya")
@@ -110,8 +128,9 @@ class CalculoTest(unittest.TestCase):
         self.assertIn("motivo", fabrica.calcular("y durmientes, 10 m2", chat("20 m2 de pastelones laja", "Ya")))
 
     def test_dos_medidas_se_confirman(self):
+        self.assertIn("motivo", fabrica.calcular("piscina rectangular de 8x4 y otra de 6x3, borde recto", []))
         for m in ("mi terreno mide 20x30, la piscina 8x4 rectangular borde recto",
-                  "piscina rectangular de 8x4 y otra de 6x3, borde recto"):
+                  "piscina rectangular 8x4 o 9x4, borde recto"):
             self.assertIn("más de una medida", fabrica.calcular(m, [])["falta"][0], m)
         self.assertEqual(self.lineas("piscina rectangular 8x4x1,5 borde recto"), [48, 4])
 
@@ -128,11 +147,13 @@ class CalculoTest(unittest.TestCase):
         m = "piscina rectangular 8x4 borde recto"
         calculo = fabrica.calcular(m, [])
         for r in ("Necesita cincuenta bordes.", "Necesita bordes: 50.", "Serían 50 de los bordes rectos.",
-                  "Son 1.200 pastelones", "Son 60 en total.", "Son 60 baldosas", "Son 60 lozas", "Necesita 8 bordes."):
+                  "Son 1.200 pastelones", "Son 60 en total.", "Son 60 baldosas", "Son 60 lozas", "Necesita 8 bordes.",
+                  "Necesita 60 de ballena.", "Son unas 60 en total.", "Aproximadamente 60."):
             self.assertTrue(fabrica.cantidades_ajenas(r, calculo, m, []), r)
         for r in ("Son 48 bordes y 4 esquinas.", "Son 52 en total.", "Bordes rectos: 48. Esquinas: 4.",
                   "Para su piscina de 8 x 4 bordes rectos.", "Pesa 15 kg y mide 50 x 50 cm."):
             self.assertEqual(fabrica.cantidades_ajenas(r, calculo, m, []), [], r)
+        self.assertEqual(fabrica.cantidades_ajenas("Los colores disponibles son 7.", {"falta": ["x"]}, "hola", []), [])
         for r in ("Sí, una piscina rectangular lleva 4 esquinas.", "Por cada metro lineal son 2 bordes.",
                   "Por metro van 6 pastelones de 40x40.", "Tenemos 3 modelos de bordes."):
             self.assertEqual(fabrica.cantidades_ajenas(r, {}, "hola", []), [], r)

@@ -2618,7 +2618,8 @@ def whatsapp_simulate(request: Request, body: Simulate):
         agents, mode = _agents_whatsapp()
         res = Zero(agents, memory=memory).converse_result(
             body.client, body.message, lead=body.lead or {},
-            history=body.history, vendor=vendor)
+            history=body.history, vendor=vendor,
+            ejemplos=privacidad.autorizado(request, body.client))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"el agente falló: {e}")
     finally:

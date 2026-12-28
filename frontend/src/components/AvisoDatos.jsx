@@ -18,7 +18,7 @@ export default function AvisoDatos({ client, children }) {
   if (data?.fecha) return children || null
   if (error) return <Card className="p-5"><p role="alert">{error.message}</p><Button onClick={() => refetch()}>Reintentar</Button></Card>
   if (!data) return <p role="status">Cargando aviso de WhatsApp…</p>
-  return (
+  return <>
     <Card className="space-y-4 p-5 text-sm">
       <SectionTitle>Antes de vincular WhatsApp</SectionTitle>
       <p className="whitespace-pre-line leading-relaxed">{data.texto}</p>
@@ -33,5 +33,6 @@ export default function AvisoDatos({ client, children }) {
       </Button>
       </>}
     </Card>
-  )
+    {role !== 'cliente' && children}
+  </>
 }

@@ -2089,4 +2089,4 @@ PRIVACIDAD_CLAVE = "Cambia tu contraseña inicial antes de permitir la revisión
 PRIVACIDAD_AVISO = "{empresa} tiene una conversación pendiente de atención. {problema}"
 PRIVACIDAD_HOJA = "Prospectos"
 PRIVACIDAD_PROSPECCION = ("duckduckgo", "prospector", "outbound", "mock_discovery")
-PRIVACIDAD_MOTIVOS_SEGUROS = {"El agente no pudo redactar una respuesta", "Sin saldo en Anthropic"}
+PRIVACIDAD_MOTIVOS_SEGUROS = {"El agente no pudo redactar una respuesta", "Sin saldo en Anthropic", WHATSAPP_SIN_CLAUDE}

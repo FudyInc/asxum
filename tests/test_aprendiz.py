@@ -46,6 +46,23 @@ class Aprendiz(unittest.TestCase):
     def enviar(self, ident, correccion=None):
         aprendiz.enviar(self.zero.memory, "acme", ident, correccion, self.outbox)
 
+    def test_nada_automatico_sale_sin_aprobacion(self):
+        from zero.orchestrator import Zero
+        envio = self.poner(patch.object(self.zero, "outbox", Mock()))
+        self.zero._deliver = Zero._deliver.__get__(self.zero)
+        for pregunta, extra in (("quiero hablar con una persona", {}), ("estoy muy molesto, pésimo servicio", {}),
+                                ("¿hacen envíos a Talca?", {"intent": "handoff"}),
+                                ("¿hacen envíos a Talca?", {"respuesta": ""})):
+            self.zero.memory.clients["acme"].pop("whatsapp_handoffs", None)
+            self.zero.memory.save()
+            self.zero._notify_review_group.reset_mock()
+            self.entrada(pregunta, **extra)
+            self.zero._notify_review_group.assert_called_once()
+        r = self.zero._deliver("acme", "x", doble.PHONE, {"channel": "whatsapp", "body": "seguimiento"})
+        self.assertEqual(r["status"], "not_sent")
+        envio.send.assert_not_called()
+        self.assertTrue(self.zero.memory.list_knowledge_gaps("acme"))
+
     def test_reemplaza_descarta_y_cuenta_una_vez_por_propuesta(self):
         r = self.entrada()
         self.assertEqual(r["delivery"]["reason"], "aprendiz")

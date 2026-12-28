@@ -878,6 +878,10 @@ class Zero:
         self.memory.log("owner_alert", client=client_id, lead=key, kind="whatsapp_person",
                         status=alert.get("status"))
 
+    def _en_aprendiz(self, client_id: str) -> bool:
+        return bool(client_id) and client_id != "losetaschile" and \
+            self.memory.get_client_agent_profile(client_id).get("response_mode") == "aprendiz"
+
     def _deliver(self, client_id: str, lead_key: str, to: Optional[str],
                  msg: Dict[str, Any], wa_creds: Optional[Tuple[Optional[str], Optional[str]]] = None) -> Dict[str, Any]:
         """Send one drafted message and record the outcome on the CRM record.
@@ -886,6 +890,12 @@ class Zero:
         outbox uses these only when sending for real. `wa_creds` overrides the
         sender (e.g. reply from the number a lead wrote to); when omitted, it falls
         back to the client's assigned vendor."""
+        # Aprendiz: por este punto pasa todo envío automático, así que ninguna rama puede saltarse
+        # la aprobación del dueño. Lo aprobado en Conectar sale por zero/aprendiz.py.
+        if (msg.get("channel") or "") == "whatsapp" and self._en_aprendiz(client_id) and not msg.get("aprobado"):
+            return {"channel": "whatsapp", "to": to, "status": "not_sent", "via": "aprendiz",
+                    "error": "Este negocio aprueba cada mensaje antes de enviarlo."}
+        msg = {k: v for k, v in msg.items() if k != "aprobado"}
         vendor = self.vendor_for(client_id) if client_id else {}
         if wa_creds is None and (msg.get("channel") or "") == "whatsapp" and client_id:
             wa_creds = credentials_for(vendor)
@@ -1131,7 +1141,7 @@ class Zero:
         to = rec.get("email") or rec.get("phone")
         to_send = ({**msg, "whatsapp_send_type": "template"}
                   if msg.get("channel") == "whatsapp" else msg)
-        res = self._deliver(client_id, lead_key, to, to_send)
+        res = self._deliver(client_id, lead_key, to, {**to_send, "aprobado": True})
         self.crm.set_outreach(client_id, lead_key,
                               {**msg, "status": "sent" if res["status"] == "sent" else "failed"})
         if res["status"] == "sent":
@@ -1269,7 +1279,7 @@ class Zero:
         # mandar a mano desde el dashboard — ver _draft_first_touch)
         sequences_opened, sent, drafted = (0, 0, 0)
         if write_outreach and messages:
-            if auto_send:
+            if auto_send and not self._en_aprendiz(client_id):
                 sequences_opened, sent = self._send_first_touch(client_id, qualified, messages)
             else:
                 drafted = self._draft_first_touch(client_id, qualified, messages)
@@ -1314,6 +1324,7 @@ class Zero:
         aprobar a mano desde el dashboard — ver Zero.send_pending_outreach. La
         secuencia NO avanza hasta que de verdad se manda, así el mismo paso no
         se pierde ni se duplica entre corridas."""
+        auto_send = auto_send and not self._en_aprendiz(client_id)
         cfg = tier_config(self.memory.clients.get(client_id, {}).get("tier", "STARTER"))
         # First, sweep the inbox: whoever already replied gets its sequence closed
         # here and is never nudged below.
@@ -1529,7 +1540,8 @@ class Zero:
                         channel: str = "whatsapp",
                         history: Optional[List[Dict[str, Any]]] = None,
                         vendor: Optional[Dict[str, Any]] = None,
-                        feedback: str = "", open_menu: str = "") -> Dict[str, Any]:
+                        feedback: str = "", open_menu: str = "",
+                        ejemplos: bool = True) -> Dict[str, Any]:
         """Draft a reply to an inbound message using the client's business context
         (ICP + base de conocimiento + historial del diálogo). Pure drafting —
         doesn't send. Returns the full CONCIERGE result ({reply, intent}) so
@@ -2085,7 +2097,8 @@ class Zero:
                   **({"fabrica": de_fabrica["ficha"]} if de_fabrica else {})},
             constraints=Constraints(channels=[channel]),
         )
-        aprendiz.guiar(task)
+        if ejemplos:        # llevan mensajes de clientes: solo para quien puede verlos
+            aprendiz.guiar(task)
         instructions = task.instructions
         # En modo «precios» el modelo puede citar montos que están tal cual en los datos del
         # negocio (precio unitario del catálogo, despacho de la ficha): no son inventados. Sin
@@ -2528,7 +2541,7 @@ class Zero:
                    # The owner reviews the photo; the customer knows it arrived.
                    "Gracias, recibí la foto. La revisamos y le respondemos por este chat."
                    if photo else "")
-            if client_data(self.memory, client_id).rules()["silent_review"] and channel == "whatsapp":
+            if revision or (client_data(self.memory, client_id).rules()["silent_review"] and channel == "whatsapp"):
                 ack = ""
             if ack:
                 if live_messages is not None:
@@ -3157,7 +3170,8 @@ class Zero:
                 self.memory.save()
             notice = pick_variant(WHATSAPP_DERIVACION_NOTICES if pausa else WHATSAPP_REVIEW_NOTICES,
                                   key, self._last_agent_text(client_id, key))
-            notice_delivery = self._deliver(
+            # En Aprendiz no sale ni este aviso: el caso queda en Atención y avisa al equipo.
+            notice_delivery = {"status": "not_sent", "reason": "aprendiz"} if revision else self._deliver(
                 client_id, key, rec.get("phone") or rec.get("email"),
                 {"channel": channel, "subject": None, "body": notice,
                  "whatsapp_from": to_phone_id, "whatsapp_chat_id": whatsapp_chat_id, "humanize": True},
@@ -3165,14 +3179,14 @@ class Zero:
             if notice_delivery["status"] == "sent":
                 self.memory.add_turn(client_id, key, "agent", notice)
                 self.memory.save()
-            if self.crm:
+            if self.crm and not revision:
                 self.crm.log(client_id, key,
                              "auto_reply_accepted" if notice_delivery["status"] == "sent"
                              else "auto_reply_failed", notice[:140])
                 self.crm.save()
             self._notify_review_group(client_id, key, rec, text, reason, to_phone_id,
                                       from_contact, name_from_profile,
-                                      avisar_zeroai_sin_destino=not res.get("sin_claude"))
+                                      avisar_zeroai_sin_destino=True)
             self.memory.save()
             return {"matched": True, "manual_review": True, "intent": "handoff",
                     "company": rec.get("company"),
