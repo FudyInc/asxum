@@ -945,13 +945,15 @@ class Zero:
         # nadie se acuerde de instrumentarlo. Envuelto en try porque medir jamás puede
         # tumbar lo medido (ver zero/telemetry.py).
         try:
-            from .telemetry import registrar
+            from .telemetry import motivo_de, registrar
             registrar(agent_name, status=resp.status,
                       ms=(time.monotonic() - inicio) * 1000.0,
                       engine=_nombre_motor(agent), client_id=task.client_id,
                       task_id=task.task_id,
                       in_chars=len(task.to_json() or ""),
-                      out_chars=len(json.dumps(resp.result or {}, ensure_ascii=False)))
+                      out_chars=len(json.dumps(resp.result or {}, ensure_ascii=False)),
+                      motivo=(getattr(resp, "motivo", "") or motivo_de(resp.notes))
+                      if resp.status == "error" else "")
         except Exception:   # noqa: BLE001
             pass
         self.memory.set_agent_status(agent_name, resp.status)

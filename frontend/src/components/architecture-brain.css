@@ -145,6 +145,10 @@
 .brain-empty { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; color: var(--brain-muted); padding: 40px 15px; font-size: 12px; line-height: 1.7; text-align: center; border: 1px dashed var(--brain-line); border-radius: 12px; }
 .brain-show-more { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; color: var(--brain-accent); font-size: 10px; padding-top: 18px; }
 .brain-error { font-size: 12px; padding: 16px 30px; }
+.brain-alert { margin: 16px 30px; padding: 14px 16px; border: 1px solid #fb718566; border-radius: 12px; background: #fb71851a; color: #be123c; font-size: 13px; line-height: 1.5; }
+.brain-alert a { font-weight: 600; text-decoration: underline; white-space: nowrap; }
+.brain-alert small { display: block; margin-top: 4px; font-size: 11px; opacity: .85; }
+.dark .brain-alert { color: #fda4af; }
 .brain-error button { text-decoration: underline; }
 .brain-footer { display: flex; align-items: center; gap: 12px; padding: 20px 30px; background: var(--brain-raised); border-top: 1px solid var(--brain-line); }
 .brain-footer img { flex-shrink: 0; }

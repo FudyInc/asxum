@@ -1822,7 +1822,11 @@ def _warn_whatsapp_claude(err: Exception, *, derivar=False) -> None:
     """Aviso al dueño cuando Claude no contesta. El saldo agotado va
     con su propio `kind`: no puede quedar tapado por el antirrebote de otra falla."""
     from zero.alerts import notify_owner
-    if derivar or _claude_sin_saldo(err):
+    from zero import consumo
+    sin_saldo = consumo.es_falta_de_saldo(err) or _claude_sin_saldo(err)
+    if derivar or sin_saldo:
+        if sin_saldo:
+            consumo.anotar_sin_saldo(consumo.cliente_actual())
         from zero.config import WHATSAPP_SALDO_AGOTADO
         texto = WHATSAPP_SALDO_AGOTADO if derivar else (
             "ASXUM: se acabó el saldo de Anthropic. WhatsApp sigue "
@@ -2956,7 +2960,7 @@ def ciclo_estado(tareas: int = 40, eventos: int = 20):
         "tareas": tasks.listar()[:limite_tareas],
         "telemetria": {
             "resumen": telemetry.resumen(),
-            "eventos": telemetry.eventos(limit=limite_eventos),
+            "eventos": telemetry.eventos(limit=limite_eventos, pruebas=False),
         },
         "auditoria_hoy": _auditoria_de_hoy(),
     }
@@ -4369,8 +4373,15 @@ def agents_telemetry(limit: int = Query(40, ge=1, le=200)):
     cliente. El registro NO contiene texto de mensajes, solo tamaños — ver
     zero/telemetry.py.
     """
+    from zero.config import TELEMETRIA_ERRORES_HORAS
+    from zero.consumo import sin_saldo_desde
     from zero.telemetry import eventos, resumen
-    return {**resumen(), "recientes": eventos(limit)}
+    try:
+        sin_saldo = sin_saldo_desde()
+    except (OSError, ValueError):   # un registro ilegible no puede apagar la pantalla
+        sin_saldo = None
+    return {**resumen(), "recientes": eventos(limit), "errores_horas": TELEMETRIA_ERRORES_HORAS,
+            "claude_sin_saldo_desde": sin_saldo.timestamp() if sin_saldo else None}
 
 
 class ConfigBody(BaseModel):

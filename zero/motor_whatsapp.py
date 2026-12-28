@@ -1,5 +1,6 @@
 """Un mismo lote puede llevar mensajes de distintos negocios."""
 from . import config, consumo
+from .telemetry import motivo_de
 from .agents import Concierge
 from .backends import FallbackBackend
 from .contracts import AgentResponse
@@ -17,6 +18,8 @@ class ErrorClaude(AgentResponse):
     def __init__(self, task, error):
         super().__init__(task.task_id, task.agent, "error", {}, config.WHATSAPP_SIN_CLAUDE)
         self.reintentar = isinstance(error, FalloBreve)
+        # Código de la causa para la telemetría: el texto del fallo no sale de aquí.
+        self.motivo = str(error) or "otro"
 
 
 class ConciergeWhatsApp(Concierge):
@@ -58,9 +61,9 @@ class MotorWhatsApp(FallbackBackend):
                     self.avisar(exc, derivar=True)
                 except Exception:
                     pass  # El aviso nunca debe impedir la derivación.
-                raise ClaudeNoDisponible() from None
+                raise ClaudeNoDisponible("saldo") from None
             # El SDK y converse_result conservan sus reintentos. No registrar el chat.
-            raise FalloBreve() from None
+            raise FalloBreve(motivo_de(exc)) from None
 
 
 def derivacion(resp, *, ultimo=False):

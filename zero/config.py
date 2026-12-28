@@ -1349,6 +1349,13 @@ GOLDEN_MOTOR = "cloud"
 # Pausa entre casos: la cuenta gratis admite 8 000 tokens por minuto. Con 30 s, el quinto caso
 # chocó con el límite (HTTP 429, 2026-12-22); corre de madrugada, así que puede ir lenta.
 GOLDEN_PAUSA_S = 60
+# Si aun así choca con el límite, espera y repite. El tope es por corrida, no por caso.
+GOLDEN_ESPERA_LIMITE_S = 90
+GOLDEN_REINTENTOS = 3
+
+# Arquitectura cuenta como errores solo los de las últimas horas: el registro guarda las
+# últimas 200 corridas y ahí quedaban semanas de fallas de un motor ya apagado.
+TELEMETRIA_ERRORES_HORAS = 24
 
 # --- Avisos al dueño (zero/alerts.py) -----------------------------------------
 # Caer al motor pagado es exactamente el evento que no debe pasar inadvertido:

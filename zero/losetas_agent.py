@@ -795,6 +795,7 @@ def _llamar_claude(system: str, user: str) -> Dict[str, Any]:
         )
     except Exception as exc:
         if consumo.es_falta_de_saldo(exc):
+            consumo.anotar_sin_saldo("losetaschile")
             notify_owner("⚠️ El agente de PoolEdge se quedó sin saldo en Anthropic: carga saldo en "
                          "console.anthropic.com. Mientras tanto los mensajes quedan en Atención.",
                          kind="sin_saldo_claude")

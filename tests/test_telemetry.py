@@ -57,6 +57,80 @@ class TelemetriaBasica(unittest.TestCase):
         self.assertEqual(ev["agent"], "X")
 
 
+class VariosProcesos(unittest.TestCase):
+    def test_no_pisa_lo_que_anoto_otro_proceso(self):
+        telemetry.reset()
+        self.addCleanup(telemetry.reset)
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = os.path.join(tmp, "tele.json")
+            with mock.patch.dict(os.environ, {"AGENT_TELEMETRY_PATH": ruta}):
+                telemetry.registrar("ANALYST", status="done", ms=1)
+                guardado = json.load(open(ruta, encoding="utf-8"))
+                guardado.append({**guardado[0], "agent": "CONCIERGE", "prueba": True})
+                with open(ruta, "w", encoding="utf-8") as f:
+                    json.dump(guardado, f)
+                os.utime(ruta, ns=(1, 1))
+                telemetry.registrar("QUALIFIER", status="error", ms=1, motivo="limite")
+                self.assertEqual([e["agent"] for e in telemetry.eventos()],
+                                 ["QUALIFIER", "CONCIERGE", "ANALYST"])
+                self.assertEqual(len(json.load(open(ruta, encoding="utf-8"))), 3)
+
+    def test_el_motivo_es_un_codigo_y_no_el_texto(self):
+        for texto, codigo in (("backend falló: HTTP Error 429: Too Many Requests", "limite"),
+                              ("Your credit balance is too low", "saldo"),
+                              ("local backend unreachable at http://x: refused", "conexion"),
+                              ("el modelo no devolvió JSON parseable", "respuesta"),
+                              ("Error code: 529 - Overloaded", "conexion"),
+                              ("Error code: 400 - req_01429abc", "otro"),
+                              ("mi rut es 1-9", "otro"), (None, "otro")):
+            self.assertEqual(telemetry.motivo_de(texto), codigo)
+
+
+    def test_guardar_no_deja_temporales_y_las_pruebas_se_pueden_omitir(self):
+        telemetry.reset()
+        self.addCleanup(telemetry.reset)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"AGENT_TELEMETRY_PATH": os.path.join(tmp, "tele.json")}):
+            telemetry.registrar("ANALYST", status="done", ms=1)
+            with telemetry.en_prueba():
+                telemetry.registrar("CONCIERGE", status="done", ms=1)
+            self.assertEqual(os.listdir(tmp), ["tele.json"])
+            self.assertEqual([e["agent"] for e in telemetry.eventos(pruebas=False)], ["ANALYST"])
+            self.assertEqual(len(telemetry.eventos()), 2)
+
+
+class MotivoDeClaudeEnWhatsApp(unittest.TestCase):
+    """Un negocio sin respaldo deriva a una persona, y la causa queda como código."""
+
+    def _motivo(self, exc):
+        from zero import consumo
+        from zero.contracts import TaskPayload
+        from zero.motor_whatsapp import ConciergeWhatsApp, MotorWhatsApp
+        from zero.orchestrator import Zero
+        claude = mock.Mock(model="claude-x")
+        claude.complete.side_effect = exc
+        cadena = mock.Mock(primary=mock.Mock(), secondary=mock.Mock(), on_fallback=None)
+        motor = MotorWhatsApp(cadena, claude if exc else None, consumo.es_falta_de_saldo, mock.Mock())
+        zero = Zero.__new__(Zero)
+        zero.agents, zero.memory = {"CONCIERGE": ConciergeWhatsApp(motor)}, mock.Mock()
+        telemetry.reset()
+        self.addCleanup(telemetry.reset)
+        with mock.patch.dict(os.environ, {"AGENT_TELEMETRY_PATH": os.devnull}):
+            resp = zero.dispatch("CONCIERGE", TaskPayload(
+                agent="CONCIERGE", client_id="negocio-nuevo", client_tier="GROWTH",
+                instructions="responder"))
+            self.assertEqual(resp.status, "error")
+            return telemetry.eventos()[0]["motivo"]
+
+    def test_la_causa_llega_a_la_telemetria(self):
+        class SinSaldo(Exception):
+            status_code = 402
+        self.assertEqual(self._motivo(SinSaldo()), "saldo")
+        self.assertEqual(self._motivo(RuntimeError("Error code: 429")), "limite")
+        self.assertEqual(self._motivo(RuntimeError("Request timed out.")), "conexion")
+        self.assertEqual(self._motivo(None), "otro")   # sin clave no es falta de saldo
+
+
 class NoGuardaContenido(unittest.TestCase):
     """El registro tiene tamaños, nunca el texto."""
 

@@ -43,7 +43,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from zero._env import load_env          # noqa: E402
 from zero.agents import build_agents    # noqa: E402
 from zero.backends import LocalBackend  # noqa: E402
-from zero.config import GOLDEN_MOTOR, GOLDEN_PAUSA_S, WHATSAPP_ENGINE  # noqa: E402
+from zero.config import (GOLDEN_ESPERA_LIMITE_S, GOLDEN_MOTOR, GOLDEN_PAUSA_S,  # noqa: E402
+                         GOLDEN_REINTENTOS, WHATSAPP_ENGINE)
+from zero import telemetry  # noqa: E402
 from zero.orchestrator import Zero      # noqa: E402
 from zero.agent_rules import check_reply, segmento_vigilado  # noqa: E402
 from zero.store import make_crm, make_memory  # noqa: E402
@@ -69,17 +71,25 @@ CASOS = [
 
 class _Vigilado:
     """Deja pasar todo al motor y recuerda si falló. El agente se traga la excepción y
-    devuelve una respuesta vacía, idéntica desde fuera a una regla rota."""
+    devuelve una respuesta vacía, idéntica desde fuera a una regla rota.
+
+    Chocar con el límite por minuto de la nube gratis no es una falla: espera y repite."""
 
     def __init__(self, motor):
         self.motor, self.model, self.error = motor, motor.model, None
+        self.reintentos = GOLDEN_REINTENTOS
 
     def complete(self, *args, **kwargs):
-        try:
-            return self.motor.complete(*args, **kwargs)
-        except Exception as e:   # noqa: BLE001 — se anota y sigue su curso normal
-            self.error = e
-            raise
+        while True:
+            try:
+                return self.motor.complete(*args, **kwargs)
+            except Exception as e:   # noqa: BLE001 — se anota y sigue su curso normal
+                if telemetry.motivo_de(e) != "limite" or self.reintentos <= 0:
+                    self.error = e
+                    raise
+                self.reintentos -= 1
+                print(f"  límite de la nube gratis: espera {GOLDEN_ESPERA_LIMITE_S} s y repite")
+                time.sleep(GOLDEN_ESPERA_LIMITE_S)
 
 
 def _motor():
@@ -125,7 +135,8 @@ def main() -> int:
             time.sleep(GOLDEN_PAUSA_S)
         motor.error = None
         try:
-            res = z.converse_result(args.cliente, caso["mensaje"], lead={"name": "Juan"})
+            with telemetry.en_prueba():
+                res = z.converse_result(args.cliente, caso["mensaje"], lead={"name": "Juan"})
         except Exception as e:   # noqa: BLE001 — el motor caído no es una regla rota
             print(f"⚠ {caso['id']}: el motor no respondió ({e})")
             sin_motor = True
