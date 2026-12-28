@@ -22,6 +22,7 @@ const STATUS_STYLE = {
   agent: 'bg-[color-mix(in_srgb,var(--wa-green)_18%,transparent)] text-(--wa-green-text)',
   paused: 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-900',
   attention: 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-700',
+  aprendiz: 'bg-(--wa-active) text-(--text-muted)',
   manual: 'bg-(--wa-active) text-(--text-muted)',
   unknown: 'bg-(--wa-active) text-(--text-muted)',
 }

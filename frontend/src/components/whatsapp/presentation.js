@@ -1,4 +1,4 @@
-import { needsPopup } from '../../lib/whatsapp-attention'
+import { needsPopup } from '../../lib/whatsapp-attention.js'
 
 // Los identificadores @lid y @g.us no son números de teléfono.
 export function chatLabel(chat) {
@@ -18,6 +18,7 @@ export const statusLabels = {
   paused: 'En pausa',
   manual: 'Atención manual',
   agent: 'Agente activo',
+  aprendiz: 'Aprendiz',
   unknown: 'Estado sin confirmar',
 }
 
@@ -25,6 +26,7 @@ export function chatStatus(chat, responseMode, attention) {
   if (attention || needsPopup(chat, responseMode)) return 'attention'
   if (chat?.handoff) return 'paused'
   if (responseMode === 'manual') return 'manual'
+  if (responseMode === 'aprendiz' && !chat?.isGroup) return 'aprendiz'
   if (responseMode === 'automatic' && !chat?.isGroup) return 'agent'
   return 'unknown'
 }

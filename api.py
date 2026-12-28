@@ -3191,7 +3191,7 @@ class AgentProfileBody(BaseModel):
     instructions: str = ""
     whatsapp_number: str = ""
     quote_mode: Optional[Literal["precios", "manual", "automatic"]] = None
-    response_mode: Literal["manual", "automatic"] = "manual"
+    response_mode: Literal["manual", "automatic", "aprendiz"] = "manual"
     # Derivación a una persona (2026-12-19). None = no se envió: se conserva lo guardado, para
     # que un dashboard que aún no muestra estos campos no los borre al guardar el perfil.
     derivacion_whatsapp_dueno: Optional[str] = None
@@ -3306,19 +3306,24 @@ def _switch_response_mode(memory, client: str, mode: str) -> list:
     """Aplica el cambio de modo sin guardar. Manual → automático pausa los chats del
     período manual (si el puente falla, levanta y no cambia nada). Pasar a manual
     nunca depende del puente: es el freno de emergencia."""
+    from zero import aprendiz
+    if client == "losetaschile" and mode == "aprendiz":
+        raise HTTPException(409, "Aprendiz no está disponible para este negocio.")
     previous = memory.get_client_agent_profile(client).get("response_mode") or "automatic"
     paused = _pause_chats_on_activation(memory, client) if (
-        previous == "manual" and mode == "automatic") else []
+        previous == "manual" and mode in ("automatic", "aprendiz")) else []
+    if previous == "aprendiz" and mode != previous:
+        aprendiz.cerrar(client)
     state = memory.clients.setdefault(client, {})
     if mode == "manual" and previous != "manual":
         state["manual_since"] = datetime.now(timezone.utc).isoformat()
-    elif mode == "automatic":
+    elif mode in ("automatic", "aprendiz"):
         state.pop("manual_since", None)
     return paused
 
 
 class ResponseModeBody(BaseModel):
-    response_mode: Literal["manual", "automatic"]
+    response_mode: Literal["manual", "automatic", "aprendiz"]
 
 
 @app.post("/api/whatsapp/response-mode")
@@ -4142,7 +4147,9 @@ def _scheduler_loop() -> None:
 
 
 from api_conectar import router as _conectar_router   # noqa: E402
+from api_aprendiz import router as _aprendiz_router   # noqa: E402
 app.include_router(_conectar_router)
+app.include_router(_aprendiz_router)
 
 
 @app.on_event("startup")

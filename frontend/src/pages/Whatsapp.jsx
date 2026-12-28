@@ -159,7 +159,7 @@ export default function Whatsapp() {
             <p>Conversaciones, agente y pruebas en un solo lugar.</p>
             <div className="wa-hero-meta">
               <span className="wa-meta-pill"><span className={'wa-status-dot ' + (connected ? 'is-ready' : '')} />{connected ? 'Canal configurado' : 'Conexión pendiente'}</span>
-              <span className="wa-meta-pill"><SlidersHorizontal size={13} /> {!readinessQ.data ? (readinessQ.isError ? 'Modo sin comprobar' : 'Consultando modo…') : readinessQ.data.response_mode === 'manual' ? 'Atención manual' : 'Respuesta automática'}</span>
+              <span className="wa-meta-pill"><SlidersHorizontal size={13} /> {!readinessQ.data ? (readinessQ.isError ? 'Modo sin comprobar' : 'Consultando modo…') : readinessQ.data.response_mode === 'manual' ? 'Atención manual' : readinessQ.data.response_mode === 'aprendiz' ? 'Aprendiz' : 'Respuesta automática'}</span>
               {engine?.model && <span className="wa-meta-pill"><Cpu size={13} /> {engine.model}</span>}
             </div>
           </div>
@@ -278,7 +278,8 @@ function ConnectMetaBanner() {
    puente). Encender pide confirmación, porque pausa los chats atendidos a mano. */
 function MasterSwitch({ client, mode, loading }) {
   const qc = useQueryClient()
-  const on = mode === 'automatic'
+  const on = mode === 'automatic' || mode === 'aprendiz'
+  const alEncender = client === 'losetaschile' ? 'automatic' : 'aprendiz'   // automático se elige aparte, en Conectar
   const flip = useMutation({
     mutationFn: (next) => api.setResponseMode(client, next),
     onSuccess: (d) => {
@@ -291,7 +292,7 @@ function MasterSwitch({ client, mode, loading }) {
   })
   const toggle = () => {
     if (on) return flip.mutate('manual')
-    if (window.confirm('¿Encender el agente? Los chats con actividad durante el modo manual quedan pausados hasta que los liberes en Atención.')) flip.mutate('automatic')
+    if (window.confirm('¿Encender el agente? Los chats con actividad durante el modo manual quedan pausados hasta que los liberes en Atención.' + (alEncender === 'aprendiz' ? ' Parte en Aprendiz: tú apruebas cada respuesta en Conectar.' : ''))) flip.mutate(alEncender)
   }
   const busy = loading || flip.isPending
   return (
