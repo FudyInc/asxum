@@ -39,6 +39,7 @@ class PruebaDiaria(unittest.TestCase):
              mock.patch.object(m, "make_memory", return_value=SessionMemory()), \
              mock.patch.object(m, "make_crm", return_value=CRM()), \
              mock.patch.object(m, "GOLDEN_PAUSA_S", 0), \
+             mock.patch.object(m.time, "sleep") as self.espera, \
              mock.patch("sys.argv", list(argv)), \
              mock.patch("zero.alerts.notify_owner", return_value={"status": "sent"}) as aviso, \
              contextlib.redirect_stdout(out):
@@ -79,6 +80,34 @@ class PruebaDiaria(unittest.TestCase):
         self.assertEqual(codigo, 1)
         self.assertIn("regla(s) rota(s)", salida)
         aviso.assert_called_once()
+
+    def test_limite_de_la_nube_espera_y_no_queda_como_falla(self):
+        from zero import telemetry
+        telemetry.reset()
+        self.addCleanup(telemetry.reset)
+        bien = json.dumps({"status": "done", "result": {"reply": "Hola, soy Fernanda.", "intent": "general"}})
+
+        class Frenado(_Motor):
+            llamadas = 0
+
+            def complete(self, *a, **k):
+                self.llamadas += 1
+                if self.llamadas == 1:
+                    raise RuntimeError("HTTP Error 429: Too Many Requests")
+                return self.salida
+
+        _, salida, _ = self._correr(Frenado(bien))
+        self.assertNotIn("el motor no respondió", salida)
+        self.assertEqual(self.espera.call_count, 1)
+        eventos = telemetry.eventos(50)
+        self.assertTrue(eventos and all(e["prueba"] and e["status"] == "done" for e in eventos))
+        self.assertEqual(telemetry.resumen()["agentes"], [])
+
+    def test_limite_que_no_cede_termina(self):
+        codigo, _, aviso = self._correr(_Motor(RuntimeError("HTTP Error 429: Too Many Requests")))
+        self.assertEqual(codigo, 2)
+        self.assertLessEqual(self.espera.call_count, 3)
+        aviso.assert_not_called()
 
 
 if __name__ == "__main__":

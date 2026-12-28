@@ -96,7 +96,38 @@ def registrar(cliente: str, model: str, usage: Any, *, ruta: Optional[Any] = Non
         logging.warning("no se pudo registrar el consumo del LLM: %s", exc)
 
 
-def _filas(cliente: Optional[str], ruta: Optional[Any]):
+def anotar_sin_saldo(cliente: Optional[str] = None, *, ruta: Optional[Any] = None,
+                     ahora: Optional[datetime] = None) -> None:
+    """Deja constancia de que Claude rechazó por falta de saldo. Nunca levanta."""
+    try:
+        if sin_saldo_desde(ruta=ruta) is not None:
+            return   # ya estaba anotado: interesa desde cuándo, no cada rechazo
+        fila = {"ts": (ahora or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(),
+                "cliente": cliente, "sin_saldo": True}
+        destino = _ruta(ruta)
+        with _lock:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            with destino.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(fila, ensure_ascii=False) + "\n")
+    except Exception as exc:  # noqa: BLE001 — anotar no puede tumbar la derivación
+        logging.warning("no se pudo anotar la falta de saldo: %s", type(exc).__name__)
+
+
+def sin_saldo_desde(*, ruta: Optional[Any] = None) -> Optional[datetime]:
+    """Desde cuándo Claude rechaza por saldo; None si después volvió a responder.
+    La cuenta es una sola: basta que Claude le conteste a cualquier cliente."""
+    desde = None
+    for f in _filas(None, ruta, avisos=True):
+        if f.get("sin_saldo"):
+            desde = desde or f["_ts"]
+        elif str(f.get("model") or "").startswith("claude") and any(
+                f.get(k) for k in ("input_tokens", "cache_read_input_tokens",
+                                   "cache_creation_input_tokens")):
+            desde = None   # sin entrada es el cargo estimado de un timeout, no una respuesta
+    return desde
+
+
+def _filas(cliente: Optional[str], ruta: Optional[Any], *, avisos: bool = False):
     try:
         lineas = _ruta(ruta).read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
@@ -107,6 +138,8 @@ def _filas(cliente: Optional[str], ruta: Optional[Any]):
             fila["_ts"] = datetime.fromisoformat(fila["ts"])
         except (ValueError, KeyError, TypeError):
             continue  # una línea rota no invalida el resto
+        if fila.get("sin_saldo") and not avisos:
+            continue  # no es una llamada: no suma en costos ni conteos
         if cliente is None or fila.get("cliente") == cliente:
             yield fila
 

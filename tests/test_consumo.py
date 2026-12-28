@@ -175,5 +175,52 @@ class AvisoPreventivoTest(unittest.TestCase):
             self.assertEqual(self.salud._saldo_claude(), [])
 
 
+
+class SinSaldo(unittest.TestCase):
+    def test_queda_anotado_hasta_que_claude_vuelve_y_no_cuenta_como_llamada(self):
+        import tempfile
+        from datetime import datetime, timedelta, timezone
+        with TemporaryDirectory() as d:
+            ruta, t = Path(d) / "c.jsonl", datetime(2026, 12, 27, 20, tzinfo=timezone.utc)
+            uso = _usage(i=1, o=1)
+            self.assertIsNone(consumo.sin_saldo_desde(ruta=ruta))
+            consumo.registrar("amigo", "claude-opus-5-6", uso, ruta=ruta, ahora=t)
+            consumo.anotar_sin_saldo("amigo", ruta=ruta, ahora=t + timedelta(minutes=1))
+            consumo.anotar_sin_saldo("acme", ruta=ruta, ahora=t + timedelta(minutes=9))
+            self.assertEqual(consumo.sin_saldo_desde(ruta=ruta), t + timedelta(minutes=1))
+            self.assertEqual(sum(1 for _ in consumo._filas(None, ruta)), 1)
+            consumo.registrar("acme", "claude-opus-5-6", _usage(o=9), ruta=ruta,
+                              ahora=t + timedelta(minutes=20))   # timeout: Claude no respondió
+            self.assertIsNotNone(consumo.sin_saldo_desde(ruta=ruta))
+            consumo.registrar("acme", "claude-opus-5-6", uso, ruta=ruta, ahora=t + timedelta(hours=1))
+            self.assertIsNone(consumo.sin_saldo_desde(ruta=ruta))
+
+    def test_los_dos_agentes_anotan_y_arquitectura_lo_muestra(self):
+        import api
+
+        class Err(Exception):
+            status_code, type, message = 402, "billing_error", "sin saldo"
+
+        def falla(**kw):
+            raise Err()
+        for anotar in (lambda: api._warn_whatsapp_claude(Err()),
+                       lambda: losetas_agent._llamar_claude("s", "u")):
+            sdk = SimpleNamespace(Anthropic=lambda **kw: SimpleNamespace(
+                messages=SimpleNamespace(create=falla)))
+            with TemporaryDirectory() as d, mock.patch.dict(os.environ, {
+                    "ZERO_CONSUMO_LLM_PATH": str(Path(d) / "c.jsonl"), "ANTHROPIC_API_KEY": "k"}), \
+                    mock.patch.dict("sys.modules", {"anthropic": sdk}), \
+                    mock.patch("zero.alerts.notify_owner"), \
+                    mock.patch.object(losetas_agent, "notify_owner"):
+                self.assertIsNone(api.agents_telemetry(limit=5)["claude_sin_saldo_desde"])
+                try:
+                    anotar()
+                except Err:
+                    pass
+                self.assertIsNotNone(api.agents_telemetry(limit=5)["claude_sin_saldo_desde"])
+                with mock.patch("zero.consumo.sin_saldo_desde", side_effect=PermissionError):
+                    self.assertIsNone(api.agents_telemetry(limit=5)["claude_sin_saldo_desde"])
+
+
 if __name__ == "__main__":
     unittest.main()
