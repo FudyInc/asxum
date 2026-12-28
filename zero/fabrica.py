@@ -17,7 +17,7 @@ from . import config
 from .customer_text import normalize
 from .losetas_budget import paver_pieces
 from .losetas_calculo import calcular_bordes
-from .losetas_polls import _PAVER_AREA, _PAVER_MODELS
+from .losetas_polls import _BARE_AREA, _PAVER_AREA, _PAVER_MODELS
 from .pool_border import normalize_pool_border_terms, pool_dimensions
 from .whatsapp_context import select_knowledge
 
@@ -41,15 +41,45 @@ _PASTELON = re.compile(r"\bpastel[oó]n(?:es)?\b|\bdeck\b|\bpatio\b", re.I)
 _EXTENSION = re.compile(r"\bextensi[oó]n(?:es)?\b|\bcorridas?\b", re.I)
 _CORRIDAS = re.compile(r"\b([1-3]|una|dos|tres)\s+corridas?\b", re.I)
 _NUMERO = {"una": 1, "dos": 2, "tres": 3}
-_OTRA_FORMA = re.compile(r"\b(?:ovalad[ao]|circular|redond[ao]|irregular|(?:en|de|tipo)\s+l)\b", re.I)
+_OTRA_FORMA = re.compile(r"\b(?:ovalad[ao]|circular|redond[ao]|irregular)\b|"
+                         r"\b(?:en|de|tipo)\s+l\b(?=\s*(?:[^\w\s]|\d|$|(?:de|con|y|que|mide)\b))", re.I)
 _ROMANA_NO_ES_FORMA = re.compile(
     r"\bno\s+(?:es\s+)?(?:una\s+)?romana|\b(?:plaza|calle|avenida|av|villa|pasaje|poblaci[oó]n)\.?\s+romana", re.I)
 _SIMPLE = re.compile(r"\bsimple\b|\b(?:sin|no\s+tiene)\s+escal\w+", re.I)
 _ESCALA = re.compile(r"\bescal(?:a|era|eras|inata|ones)\b", re.I)
 _SI = re.compile(r"^\W*(?:s[ií]+|sip|claro|correcto|as[ií]\s+es)\b", re.I)
-# Cantidades de piezas en una respuesta: «36 bordes», «4 esquinas», «180 pastelones».
-_PIEZAS = re.compile(r"(?<![\d.,x×])(\d{1,5})\s+(?:\w+\s+){0,1}?(?:bordes?|esquinas?|contraesquinas?|curv[ao]s?|"
-                     r"extensi[oó]n(?:es)?|pastelones|pastel[oó]n|piezas?|unidades|losetas?|palmetas?)\b", re.I)
+_PALABRA_MODELO = (r"(?:ballenas?|rectos?|rompeolas|nariz|laja(?:\s+espa[nñ]ola)?|ladrillo(?:\s+cruzado)?|"
+                   r"sol(?:\s+r[uú]stico)?|adoqu[ií]n(?:es)?|gregoriano|flor\s+de\s+li[sz]|corrugados?|lisos?|"
+                   r"deck|durmientes?|extensi[oó]n(?:es)?|corridas?)")
+_NIEGA = (r"\b(?:no|sin|ni|tampoco|en\s+vez\s+de|en\s+lugar\s+de)\s+(?:(?:me|lo|la|los|las|se|van?|es|son|una?|el|de|del|"
+          r"con|quiero|quer[ií]a|quisiera|necesito|busco|gustan?|interesan?|sirven?|uso|tipo|modelo|color)\s+)*")
+# «no quiero el borde ballena», «sin extensión», «ballena no.»: lo rechazado no es el pedido.
+_NEGADO = re.compile(_NIEGA + r"(?:(?:bordes?|pastel[oó]n(?:es)?|modelo|de|con|el|la)\s+)*" + _PALABRA_MODELO + r"\b|\b" +
+                     _PALABRA_MODELO + r"\s+no\b(?=\s*(?:[.,;!]|$))", re.I)
+_SIN_BORDE = re.compile(_NIEGA + r"bordes?\b", re.I)
+_SIN_PASTELON = re.compile(_NIEGA + r"pastel[oó]n(?:es)?\b", re.I)
+_SIN_FORMA = re.compile(r"\bno\s+(?:es\s+)?(?:una\s+)?(?:piscina\s+)?(?:ovalad[ao]|circular|redond[ao]|irregular|"
+                        r"(?:en|de|tipo)\s+l\b)", re.I)
+_DURMIENTE = re.compile(r"\bdurmientes?\b", re.I)
+_PAR = re.compile(r"(?<![\d.,])(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:m(?:ts?|etros?)?\.?\s*)?(?:x|×|por)\s*"
+                  r"(\d{1,4}(?:[.,]\d{1,2})?)(?:\s*(?:x|×|por)\s*\d+(?:[.,]\d+)?)?(?:\s*cm\b)?", re.I)
+# Medidas de pieza que vende la fábrica, en cm: nunca son la piscina ni la superficie.
+_PIEZA_CM = {(40, 40), (50, 50), (40, 50), (23, 40), (16, 40)}
+_OTRO_LUGAR = re.compile(r"\b(?:patio|terraza|terreno|sitio|jard[ií]n|casa|quincho|parcela)\b", re.I)
+_CUBRE = re.compile(r"\bpastel[oó]n(?:es)?\b|\bdeck\b|\bcubrir\b|\bsuperficie\b", re.I)
+_PREGUNTA_AREA = re.compile(r"m²|\bm2\b|metros?\s+cuadrados?|superficie|cubrir", re.I)
+
+# Cantidades de piezas en una respuesta: «36 bordes», «50 de los bordes», «Bordes: 50», «son 52 en total».
+_PIEZA = (r"(?:contraesquinas?|esquinas?|bordes?|curv[ao]s?|extensi[oó]n(?:es)?|pastel[oó]n(?:es)?|piezas?|unidades|"
+          r"losetas?|palmetas?|baldosas?|lozas?|cer[aá]micas?)")
+_NO_CUENTA = r"(?!(?:cm|mm|m|mts?|metros?|kg|kilos?|d[ií]as?|horas?|modelos?|tipos?|colores|medidas|opciones)\b)"
+_FIN = r"(?=\s*(?:en\s+total\b|[;!?)]|[.,](?!\d)|y\b|$))"
+_PIEZAS = (
+    re.compile(r"(?<![\d.,$])(\d{1,5})\s+(?:de\s+)?(?:(?:los|las|esos|esas)\s+)?(?:" + _NO_CUENTA + r"\w+\s+)?(" +
+               _PIEZA + r")\b", re.I),
+    re.compile(r"\b(?P<pieza>" + _PIEZA + r")(?:\s+\w+){0,3}\s*[:=]\s*(\d{1,5})" + _FIN, re.I),
+)
+_TOTAL = re.compile(r"\b(?:son|ser[ií]an|necesitar?[ií]?a?|llevar?[ií]?a?|total(?:\s+de)?\s*:?)\s+(\d{1,4})" + _FIN, re.I)
 
 
 def plantilla(memory: Any, client_id: str) -> str:
@@ -77,17 +107,48 @@ def opciones() -> List[Dict[str, str]]:
 
 # --- leer el pedido del chat --------------------------------------------------------
 
-def _modelo_borde(textos: List[str]) -> Optional[str]:
-    """El último modelo que nombró el cliente; None si nombra dos a la vez o ninguno."""
+def _sin_negados(t: str) -> str:
+    return _NEGADO.sub(" ", t)
+
+
+def _es_pieza(m: "re.Match[str]") -> bool:
+    lados = sorted(float(v.replace(",", ".")) for v in m.groups())
+    return tuple(lados) in _PIEZA_CM
+
+
+def _medidas(textos: List[str]) -> Tuple[Optional[Tuple[Any, Any]], str]:
+    """(lados, pregunta) del último mensaje con medidas, sin contar las de las piezas. Si ese
+    mensaje trae dos medidas distintas no se elige ninguna: se pregunta."""
     for t in textos:
+        pares = [m for m in _PAR.finditer(t) if not _es_pieza(m)]
+        if not pares:
+            continue
+        if len({m.groups() for m in pares}) > 1:
+            return None, "varias"
+        m = pares[0]        # solo el par: lo demás del mensaje no puede hacerlo pasar por otra cosa
+        unidad = re.match(r"\s*(?:cm|cent[ií]metros?|m(?:ts?|trs?|etros?)?|pies?|ft|pulgadas?)\b", t[m.end():], re.I)
+        cm = " cm" if m.group().lower().endswith("cm") else unidad.group() if unidad else ""
+        lados, pregunta = pool_dimensions([f"{m.group(1)} x {m.group(2)}{cm}"])
+        if lados or pregunta:
+            return lados, pregunta
+    return None, ""
+
+
+def _modelo_borde(textos: List[str]) -> Optional[str]:
+    """El último modelo que nombró el cliente; None si nombra dos a la vez, si solo descarta o si
+    no nombra ninguno."""
+    for original in textos:
+        t = _sin_negados(original)
         ballena = bool(_BALLENA.search(t))
         recto = bool(_RECTO.search(re.sub(r"\bballena\b[^,;.?!]*", " ", t, flags=re.I)) or _SOLO_RECTO.match(t))
-        if ballena and recto:
+        if ballena and (recto or re.search(r"\bo\s+(?:el\s+|borde\s+)*recto\b|\brecto\s+o\b", t, re.I)):
             return None
         if ballena:
             return "Borde ballena nariz 50x50" if _CON_NARIZ.search(t) else "Borde ballena 50x40"
         if recto:
             return "Borde recto con nariz 50x50"
+        if any(re.search(r"ballena|recto|rompeolas", m.group(), re.I) for m in _NEGADO.finditer(original)):
+            return None
     return None
 
 
@@ -96,9 +157,8 @@ def _forma(turnos: List[Dict[str, Any]], textos: List[str]) -> Tuple[Optional[st
     for i in range(len(turnos) - 1, -1, -1):
         if turnos[i]["role"] != "lead":
             continue
-        t = turnos[i]["text"]
-        if re.search(r"\bno\s+(?:es\s+)?rectangular\b", t, re.I):
-            return None, ""
+        t = _SIN_FORMA.sub(" ", turnos[i]["text"])
+        t, no_rectangular = re.subn(r"\bno\s+(?:es\s+)?rectangular\b", " ", t, flags=re.I)
         if _OTRA_FORMA.search(t):
             return None, "la forma de la piscina hay que verla en una foto"
         if re.search(r"\bri[ñn][oó]n\b", t, re.I):
@@ -109,6 +169,8 @@ def _forma(turnos: List[Dict[str, Any]], textos: List[str]) -> Tuple[Optional[st
             return ("romana", "") if any(_ESCALA.search(x) for x in textos) else (None, "romana")
         if re.search(r"\brectangular(?:es)?\b|\brect[aá]ngulo\b", t, re.I):
             return "rectangular", ""
+        if no_rectangular:
+            return None, ""
         previo = turnos[i - 1] if i else None
         if (previo and previo["role"] == "agent" and _SI.match(t) and
                 re.search(r"\brectangular\s*\?", previo["text"], re.I) and
@@ -118,14 +180,16 @@ def _forma(turnos: List[Dict[str, Any]], textos: List[str]) -> Tuple[Optional[st
 
 
 def _bordes(turnos: List[Dict[str, Any]], textos: List[str]) -> Dict[str, Any]:
-    medidas, pregunta = pool_dimensions(textos)
+    medidas, pregunta = _medidas([t for t in textos if re.search(r"\bpiscinas?\b", t, re.I) or
+                                  not (_OTRO_LUGAR.search(t) or _CUBRE.search(t))])
     modelo = _modelo_borde(textos)
     forma, motivo = _forma(turnos, textos)
     if motivo and motivo != "romana":
         return {"motivo": motivo}
     falta = []
     if medidas is None:
-        falta.append("si las medidas de la piscina están en metros" if pregunta
+        falta.append("cuál es el largo y ancho de la piscina, porque dio más de una medida" if pregunta == "varias"
+                     else "si las medidas de la piscina están en metros" if pregunta
                      else "largo y ancho de la piscina en metros")
     if forma is None:
         falta.append("si la piscina romana tiene escala o solo un extremo redondeado" if motivo
@@ -134,26 +198,64 @@ def _bordes(turnos: List[Dict[str, Any]], textos: List[str]) -> Dict[str, Any]:
         falta.append("modelo de borde (recto con nariz, ballena o ballena con nariz)")
     if falta:
         return {"falta": falta}
-    corridas = next((_NUMERO.get(m.group(1).lower()) or int(m.group(1))
-                     for m in map(_CORRIDAS.search, textos) if m), 0)
+    extension = next((t for t in textos if _EXTENSION.search(t)), "")    # manda lo último que dijo
+    pedida = _EXTENSION.search(_sin_negados(extension))
+    m = next((m for m in map(_CORRIDAS.search, textos) if m), None) if pedida else None
+    corridas = (_NUMERO.get(m.group(1).lower()) or int(m.group(1))) if m else 0
     calculo = calcular_bordes(modelo=modelo, forma=forma, largo_m=medidas[0], ancho_m=medidas[1],
                               corridas_extension=corridas)
     if calculo is None:
         return {"motivo": "esa combinación de forma, medidas y modelo la revisa el equipo"}
     nota = ""
-    if not corridas and any(_EXTENSION.search(t) for t in textos):
+    if pedida and not corridas:
         nota = " No incluye la extensión: falta saber cuántas corridas quiere."
     return {"lineas": [(linea["qty"], _NOMBRES[linea["id"]]) for linea in calculo["lineas"]], "nota": nota}
 
 
-def _pastelones(textos: List[str]) -> Dict[str, Any]:
+def _modelo_pastelon(textos: List[str]) -> Optional[str]:
+    """El último que nombró; None si nombra varios o solo descarta."""
+    for original in textos:
+        t = _sin_negados(original)
+        nombres = [n for n, patron in _PAVER_MODELS if patron.search(t)]
+        propios = [n for n in nombres if n not in ("40x40", "50x50")] or nombres
+        if "Sol rústico" in propios and "Sol" in propios:
+            propios.remove("Sol")
+        if propios:
+            return propios[0] if len(propios) == 1 else None
+        if any(p.search(m.group()) for m in _NEGADO.finditer(original) for _, p in _PAVER_MODELS):
+            return None
+    return None
+
+
+def _superficie(turnos: List[Dict[str, Any]]) -> Any:
+    """Los m² a cubrir. Un «8x4» dicho hablando de la piscina es la piscina, no una superficie."""
+    de_piscina = any(re.search(r"\bpiscinas?\b|\bbordes?\b", t["text"], re.I) for t in turnos)
+    for i in range(len(turnos) - 1, -1, -1):
+        t = turnos[i]["text"]
+        if turnos[i]["role"] != "lead":
+            continue
+        areas = {m.group(1) for m in _PAVER_AREA.finditer(t)
+                 if not re.search(r"\bpiscina\b[^,;.]{0,25}$", t[:m.start()], re.I)}
+        if areas:
+            return areas.pop() if len(areas) == 1 else None
+        previo = turnos[i - 1]["text"] if i and turnos[i - 1]["role"] == "agent" else ""
+        preguntada = "?" in previo and _PREGUNTA_AREA.search(previo)
+        solo = _BARE_AREA.fullmatch(t.strip())
+        if preguntada and solo:
+            return solo.group(1)
+        if re.search(r"\bpiscinas?\b|\balrededor\b", t, re.I):
+            continue
+        if not de_piscina or preguntada or _OTRO_LUGAR.search(t) or _CUBRE.search(t):
+            lados, pregunta = _medidas([t])
+            if lados or pregunta:
+                return lados[0] * lados[1] if lados else None
+    return None
+
+
+def _pastelones(turnos: List[Dict[str, Any]], textos: List[str]) -> Dict[str, Any]:
     ids = {**config.LOSETASCHILE_PAVER_PRICE_IDS, "40x40": config.LOSETASCHILE_PAVER_PRICE_ID,
            "50x50": config.LOSETASCHILE_PRICE_ID_PASTELON_50}
-    modelo = next((nombre for t in textos for nombre, patron in _PAVER_MODELS if patron.search(t)), None)
-    area = next((m.group(1) for m in map(_PAVER_AREA.search, textos) if m), None)
-    if area is None:
-        lados, _ = pool_dimensions([t for t in textos if not re.search(r"\bpiscinas?\b", t, re.I)])
-        area = lados[0] * lados[1] if lados else None
+    modelo, area = _modelo_pastelon(textos), _superficie(turnos)
     falta = []
     if area is None:
         falta.append("cuántos m² quiere cubrir")
@@ -176,26 +278,70 @@ def calcular(message: str, history: Optional[List[Dict[str, Any]]]) -> Dict[str,
     turnos = [{"role": t.get("role"), "text": normalize(normalize_pool_border_terms(str(t.get("text") or "")))}
               for t in [*(history or [])[-config.FABRICA_TURNOS:], {"role": "lead", "text": message}]]
     textos = [t["text"] for t in reversed(turnos) if t["role"] == "lead"]    # el último primero
+    vistos: Dict[str, Dict[str, Any]] = {}
+    descartados: Set[str] = set()
     for t in textos:                    # manda el último producto del que habló
-        borde, pastelon = bool(_BORDE.search(t)), bool(_PASTELON.search(t) or _PAVER_AREA.search(t))
-        if pastelon and not re.search(r"\bbordes?\b", t, re.I):
-            return _pastelones(textos)
-        if borde:
-            return _bordes(turnos, textos)
-    return {}
+        limpio = _SIN_PASTELON.sub(" ", _SIN_BORDE.sub(" ", _sin_negados(t)))
+        nombra_borde = bool(re.search(r"\bbordes?\b", limpio, re.I) or _BALLENA.search(limpio))
+        pastelon = bool(_PASTELON.search(limpio) or _PAVER_AREA.search(limpio) and not nombra_borde)
+        borde = nombra_borde or bool(_BORDE.search(t) and not _SIN_BORDE.search(t) and not pastelon)
+        primero = not vistos
+        if primero and _DURMIENTE.search(limpio):
+            return {"motivo": "los durmientes no tienen rendimiento por m²"}
+        if borde and "bordes" not in vistos and "bordes" not in descartados:
+            vistos["bordes"] = {**_bordes(turnos, textos), "ultimo": primero}
+        if pastelon and "pastelones" not in vistos and "pastelones" not in descartados:
+            vistos["pastelones"] = {**_pastelones(turnos, textos), "ultimo": primero}
+        for patron, producto in ((_SIN_BORDE, "bordes"), (_SIN_PASTELON, "pastelones")):
+            m = patron.search(t)        # «no quiero bordes ballena» descarta el modelo, no el producto
+            if m and not re.match(r"\s+(?:de\s+|con\s+)?" + _PALABRA_MODELO, t[m.end():], re.I):
+                descartados.add(producto)
+    # Del producto anterior solo se conserva lo ya calculado: lo que le falte no se pregunta ahora.
+    todo: Dict[str, Any] = {}
+    for r in vistos.values():
+        if r.get("lineas"):
+            todo["lineas"] = [*todo.get("lineas", []), *r["lineas"]]
+            todo["nota"] = todo.get("nota", "") + r["nota"]
+        elif r["ultimo"] and r.get("falta"):
+            todo["falta"] = [*todo.get("falta", []), *r["falta"]]
+        elif r["ultimo"] and r.get("motivo"):
+            todo["motivo"] = r["motivo"]
+    return todo
+
+
+def _numeros(texto: str) -> str:
+    """Números en cifras, sin separador de miles y sin las medidas «8x4» o «50x50»."""
+    t = re.sub(r"(?<![\d.,$])(\d{1,2})\.(\d{3})(?![\d.,]*\d)", r"\1\2", normalize(texto or ""))
+    return _PAR.sub(" , ", t)
 
 
 def cantidades_ajenas(respuesta: str, calculo: Dict[str, Any], message: str,
                       history: Optional[List[Dict[str, Any]]]) -> List[str]:
-    """Cantidades de piezas que la respuesta afirma y nadie calculó. Valen las del sistema,
-    el rendimiento por m² de la fábrica y las que escribió el cliente."""
-    dichas: Set[str] = set(re.findall(r"\d+", " ".join(
+    """Cantidades de piezas que la respuesta afirma y nadie calculó. Valen las del sistema (y su
+    suma), los rendimientos de la fábrica y las que escribió el cliente, salvo en una medida."""
+    dichas: Set[str] = set(re.findall(r"\d+", _numeros(" ; ".join(
         [message or "", *(str(t.get("text") or "") for t in (history or [])[-config.FABRICA_TURNOS:]
-                          if t.get("role") == "lead")])))
-    validas = dichas | {str(q) for q, _ in calculo.get("lineas", [])} | {"1"}
-    if re.search(r"m²|m2|metro cuadrado", respuesta or "", re.I):
-        validas |= {str(n) for n in config.LOSETASCHILE_PAVER_PIECES_PER_M2.values()}
-    return [n for n in _PIEZAS.findall(respuesta or "") if n not in validas]
+                          if t.get("role") == "lead")]))))
+    lineas = calculo.get("lineas", [])
+    validas = dichas | {str(q) for q, _ in lineas} | {str(sum(q for q, _ in lineas)), "1"}
+    t = _numeros(respuesta)
+    por_metro = re.search(r"m²|\bm2\b|\b(?:por|cada|1|un)\s+metros?\b", t, re.I)
+    ajenas = []
+    for patron in _PIEZAS:
+        for m in patron.finditer(t):
+            n = next(g for g in m.groups() if g and g.isdigit())
+            pieza = next(g for g in m.groups() if g and not g.isdigit()).lower()
+            fabrica = set()
+            if por_metro:
+                fabrica = ({str(config.FABRICA_BORDES_POR_METRO)} if pieza.startswith("borde") else
+                           {str(x) for x in config.LOSETASCHILE_PAVER_PIECES_PER_M2.values()})
+            elif pieza.startswith("esquina") and not lineas:
+                fabrica = {str(config.FABRICA_ESQUINAS_RECTANGULAR)}
+            if n not in validas | fabrica:
+                ajenas.append(n)
+    if calculo:
+        ajenas += [n for n in _TOTAL.findall(t) if n not in validas]
+    return list(dict.fromkeys(ajenas))
 
 
 def contexto(memory: Any, client_id: str, message: str,
@@ -209,9 +355,9 @@ def contexto(memory: Any, client_id: str, message: str,
     if calculo.get("lineas"):
         texto += config.FABRICA_CON_CALCULO.format(
             detalle=", ".join(f"{q} {n}" for q, n in calculo["lineas"]), nota=calculo["nota"])
-    elif calculo.get("falta"):
+    if calculo.get("falta"):
         texto += config.FABRICA_FALTA.format(falta="; ".join(calculo["falta"]))
-    elif calculo.get("motivo"):
+    if calculo.get("motivo"):
         texto += config.FABRICA_A_PERSONA.format(motivo=calculo["motivo"])
     return {"ficha": select_knowledge(config.PLANTILLAS_FABRICA[nombre]["ficha"], message,
                                       max_chars=config.FABRICA_FICHA_MAX_CHARS),

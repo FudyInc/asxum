@@ -438,6 +438,10 @@ La fábrica solo hace los modelos, medidas y colores de esta lista; no hace piez
 # Cuánto del chat se mira para calcular y cuánto de la ficha de fábrica viaja por mensaje.
 FABRICA_TURNOS = 20
 FABRICA_FICHA_MAX_CHARS = 1100
+# Datos de producto que el agente puede decir sin un cálculo: piezas de 50 cm y una esquina
+# por cada vértice de una piscina rectangular.
+FABRICA_BORDES_POR_METRO = 2
+FABRICA_ESQUINAS_RECTANGULAR = 4
 FABRICA_INSTRUCCION = (
     " Este negocio revende productos de fábrica: `data.fabrica` describe esos productos. Si algo "
     "contradice a `data.knowledge`, manda `data.knowledge`. `data.fabrica` no trae precios, stock, "
