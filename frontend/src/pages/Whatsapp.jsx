@@ -22,6 +22,7 @@ import AttentionCard from '../components/AttentionCard'
 import { rise, fade, surface } from '../lib/motion'
 import './whatsapp.css'
 import { useClientLabel } from '../lib/clientLabels'
+import ClientLogo from '../components/ClientLogo'
 
 /* El agente de WhatsApp, en un solo lugar y en cuatro pestañas: Bandeja (las
    conversaciones), Atención (lo que el agente no resolvió), Agente (qué sabe y
@@ -158,7 +159,7 @@ export default function Whatsapp() {
         <Card className="wa-hero">
           <div className="wa-hero-main">
             <div className="wa-eyebrow"><MessageCircle size={14} /> Centro de atención</div>
-            <h1>WhatsApp <span>de {clientLabel(client)}</span></h1>
+            <h1 className="flex flex-wrap items-center gap-x-3"><ClientLogo id={client} size={40} /> <span className="!text-inherit">WhatsApp</span> <span>de {clientLabel(client)}</span></h1>
             <p>Conversaciones, agente y pruebas en un solo lugar.</p>
             <div className="wa-hero-meta">
               <span className="wa-meta-pill"><span className={'wa-status-dot ' + (connected ? 'is-ready' : '')} />{connected ? 'Canal configurado' : 'Conexión pendiente'}</span>

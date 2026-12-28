@@ -15,6 +15,7 @@ import Sidebar from './components/Sidebar'
 import Login from './components/Login'
 import LeadModal from './components/LeadModal'
 import CommandPalette from './components/CommandPalette'
+import ClientLogo from './components/ClientLogo'
 import ThemeToggle from './components/ThemeToggle'
 import WhatsAppAttentionWatcher from './components/WhatsAppAttentionWatcher'
 import { canSeePage, canStartPipeline, isScoped, homePath } from './lib/roles'
@@ -325,8 +326,8 @@ function BusinessSwitcher({ clients, client, onSelect, canAdd, onAdd }) {
     <div className="relative shrink-0" ref={root}>
       <Button variant="soft" shape="control" type="button" aria-label="Seleccionar negocio" aria-expanded={open} aria-haspopup="menu"
         onClick={() => setOpen((value) => !value)}
-        className="max-w-[10rem] max-md:max-w-[32vw] max-md:min-h-11 gap-1.5 px-3 max-sm:px-2 py-1.5 font-normal text-zinc-900">
-        <span className="truncate">{client ? clientLabel(client) : 'Negocios'}</span><ChevronDown size={14} className="shrink-0 text-zinc-500" />
+        className="max-w-[12rem] max-md:max-w-[38vw] max-md:min-h-11 gap-1.5 px-3 max-sm:px-2 py-1.5 font-normal text-zinc-900">
+        {client && <ClientLogo id={client} />}<span className="truncate">{client ? clientLabel(client) : 'Negocios'}</span><ChevronDown size={14} className="shrink-0 text-zinc-500" />
       </Button>
       {open && (
         <div role="menu" aria-label="Negocios" className="neu-ground neu-overlay animate-pop-in absolute right-0 top-full mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-[14px] p-1.5 z-30 max-h-[min(70vh,22rem)] overflow-y-auto">
@@ -334,7 +335,7 @@ function BusinessSwitcher({ clients, client, onSelect, canAdd, onAdd }) {
             <RowButton key={name} variant="ghost" size="auto" type="button" role="menuitemradio" aria-checked={name === client}
               onClick={() => { onSelect(name); setOpen(false) }}
               className="w-full max-md:min-h-11 justify-between gap-3 px-3 py-2 text-left font-normal text-zinc-700 [--neu-radius:8px]">
-              <span className="truncate">{clientLabel(name)}</span>{name === client && <Check size={15} className="shrink-0 text-gold-deep" />}
+              <span className="flex min-w-0 items-center gap-2.5"><ClientLogo id={name} size={26} fallback={<span className="w-[26px] shrink-0" />} /><span className="truncate">{clientLabel(name)}</span></span>{name === client && <Check size={15} className="shrink-0 text-gold-deep" />}
             </RowButton>
           ))}
           {canAdd && <>

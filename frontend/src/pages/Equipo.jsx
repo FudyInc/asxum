@@ -14,6 +14,7 @@ import { canSeePage, ROLE_LABELS } from '../lib/roles'
 import { rise, fade, surface, stagger } from '../lib/motion'
 import { WorkspaceHero, WorkspaceSectionHeading } from '../components/WorkspaceHero'
 import { useClientLabel } from '../lib/clientLabels'
+import ClientLogo from '../components/ClientLogo'
 
 /* Panel exclusivo del admin (Diego): quién tiene cuenta en el dashboard, qué
    rol tiene cada uno (o ninguno todavía — alguien que entró con Google pero
@@ -191,7 +192,7 @@ export default function Equipo() {
                         <label key={c} className="flex items-center gap-1.5 text-sm text-zinc-700 cursor-pointer">
                           <Checkbox className="size-5" checked={assigned}
                             onCheckedChange={() => setCambio({ user: u, client: c, quitar: assigned })} />
-                          {clientLabel(c)}
+                          <ClientLogo id={c} size={20} /> {clientLabel(c)}
                         </label>
                       )
                     })}
