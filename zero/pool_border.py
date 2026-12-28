@@ -420,15 +420,9 @@ def pool_shape_followup(message: str, history: list[dict[str, Any]]) -> bool:
     return False
 
 
-def border_plan(message: str, history: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str]:
-    """Return confirmed quantities or the one missing detail to ask for."""
-    message = normalize_customer_input(normalize_pool_border_terms(message))
-    lead_texts = [normalize_customer_input(normalize_pool_border_terms(str(turn.get("text") or ""))) for turn in history
-                  if turn.get("role") == "lead"]
-    if re.search(r"\b(?:terraza|interior|fondo|piso)\b", message, re.IGNORECASE):
-        return None, "¿Se refiere al borde recto con nariz de la piscina o a otro producto?"
-    latest_first = [message, *reversed(lead_texts)]
-    dimensions = None
+def pool_dimensions(latest_first: list[str]) -> tuple[tuple[Decimal, Decimal] | None, str]:
+    """The latest pool size in metres (piece sizes like «50×40» are skipped), or the
+    question to ask when the unit is not clear. Texts come already normalized."""
     for text in latest_first:
         for match in _SIZE.finditer(text):
             if (_ITEM_SIZE_PREFIX.search(text[max(0, match.start() - 35):match.start()]) and
@@ -445,10 +439,21 @@ def border_plan(message: str, history: list[dict[str, Any]]) -> tuple[dict[str, 
                 sides = tuple(side / 100 for side in sides)
             elif unit:
                 return None, "¿Las medidas de la piscina están en metros?"
-            dimensions = sides
-            break
-        if dimensions is not None:
-            break
+            return sides, ""
+    return None, ""
+
+
+def border_plan(message: str, history: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str]:
+    """Return confirmed quantities or the one missing detail to ask for."""
+    message = normalize_customer_input(normalize_pool_border_terms(message))
+    lead_texts = [normalize_customer_input(normalize_pool_border_terms(str(turn.get("text") or ""))) for turn in history
+                  if turn.get("role") == "lead"]
+    if re.search(r"\b(?:terraza|interior|fondo|piso)\b", message, re.IGNORECASE):
+        return None, "¿Se refiere al borde recto con nariz de la piscina o a otro producto?"
+    latest_first = [message, *reversed(lead_texts)]
+    dimensions, question = pool_dimensions(latest_first)
+    if question:
+        return None, question
     if dimensions is None and any(re.search(r"\bpiscina\b", text, re.IGNORECASE)
                                   for text in latest_first):
         return None, _MEASUREMENT_QUESTION

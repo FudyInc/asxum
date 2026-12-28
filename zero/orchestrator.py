@@ -21,7 +21,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import consumo, cuestionario, planes
+from . import consumo, cuestionario, fabrica, planes
 from .backends import MotorCaido
 from .config import (CUESTIONARIO_MOTIVO_DERIVAR, CUESTIONARIO_MOTIVO_PASAR, LOSETASCHILE_AGENT, LOSETASCHILE_FACTORY_GROUP_ID, PRESUPUESTO_ACUSE_CLIENTE, REVIEW_GROUP_NOTICE_ASK_CHARS,
                      REVIEW_GROUP_NOTICE_DEBOUNCE_HOURS, REVIEW_GROUP_NOTICE_NO_NAME,
@@ -2033,6 +2033,10 @@ class Zero:
                              "». Responde solo su duda, en una o dos frases y con la ficha; "
                              "no saludes, no repitas la lista de opciones ni hagas otra "
                              "pregunta. Si la ficha no responde la duda, usa intent handoff.")
+        # Plantilla de fábrica (zero/fabrica.py): datos de producto y piezas ya calculadas.
+        de_fabrica = fabrica.contexto(self.memory, client_id, message, order_history)
+        if de_fabrica:
+            instructions += de_fabrica["instrucciones"]
         if feedback:
             instructions += " Corrección obligatoria de la respuesta anterior: " + feedback[:450]
         if greeting:
@@ -2069,7 +2073,8 @@ class Zero:
             instructions=instructions,
             data={"message": message, "lead": lead_context, "icp": _icp_para_outreach(icp), "vendor": persona,
                   "knowledge": knowledge, "history": history or [],
-                  "quote": quote or {}, "greeting": greeting},
+                  "quote": quote or {}, "greeting": greeting,
+                  **({"fabrica": de_fabrica["ficha"]} if de_fabrica else {})},
             constraints=Constraints(channels=[channel]),
         )
         # En modo «precios» el modelo puede citar montos que están tal cual en los datos del
@@ -2085,13 +2090,21 @@ class Zero:
                        if i.get("unit_price") is not None]
             montos_permitidos = {int(p) for p in precios} | {int(round(p)) for p in precios}
             montos_permitidos |= montos_en(knowledge or "")
+
+        def revisar(res: Dict[str, Any]) -> List[str]:
+            fallas = (check_reply(res, montos_permitidos=montos_permitidos)
+                      if local_whatsapp and channel == "whatsapp" else
+                      ["respuesta vacía"] if not isinstance(res.get("reply"), str) or
+                      not res["reply"].strip() else [])
+            ajenas = fabrica.cantidades_ajenas(res.get("reply") or "", de_fabrica["calculo"], message,
+                                               order_history) if de_fabrica and not fallas else []
+            return fallas + ([f"dio cantidades de piezas que el sistema no calculó ({', '.join(ajenas)})"]
+                             if ajenas else [])
+
         with consumo.a_nombre_de(client_id):
             resp = self.dispatch("CONCIERGE", task)
         result = dict(resp.result or {})
-        failures = (check_reply(result, montos_permitidos=montos_permitidos)
-                    if local_whatsapp and channel == "whatsapp" else
-                    ["respuesta vacía"] if not isinstance(result.get("reply"), str) or
-                    not result["reply"].strip() else [])
+        failures = revisar(result)
         if failures:
             retry = TaskPayload(
                 agent="CONCIERGE", client_id=client_id or "", client_tier="",
@@ -2103,10 +2116,7 @@ class Zero:
             with consumo.a_nombre_de(client_id):
                 resp = self.dispatch("CONCIERGE", retry)
             result = dict(resp.result or {})
-            failures = (check_reply(result, montos_permitidos=montos_permitidos)
-                        if local_whatsapp and channel == "whatsapp" else
-                        ["respuesta vacía"] if not isinstance(result.get("reply"), str) or
-                        not result["reply"].strip() else [])
+            failures = revisar(result)
             if failures:
                 logging.error("CONCIERGE no produjo respuesta válida tras dos intentos "
                               "(status=%s, keys=%s, fallas=%s: %s)",

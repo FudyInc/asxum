@@ -17,7 +17,7 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
 
-from zero import auth, correo_cliente, cuestionario, meta_oauth, planes, saldo
+from zero import auth, correo_cliente, cuestionario, fabrica, meta_oauth, planes, saldo
 from zero._env import set_env
 from zero.client_data import client_data
 from zero.client_integrations import (FIELDS, configured, credentials, save_credentials, secret_key,
@@ -440,7 +440,8 @@ def accesos(client: str):
     if client not in memory.clients:
         raise HTTPException(404, _api()._CLIENT_NOT_FOUND)
     return {"client": client, "administrado": _fijo(client), "usuarios": _con_acceso(client),
-            "meta": _resumen(memory, client)["meta"], "saldo": saldo.estado(client), "cobertura": saldo.cobertura(memory)}
+            "meta": _resumen(memory, client)["meta"], "saldo": saldo.estado(client), "cobertura": saldo.cobertura(memory),
+            "plantilla": fabrica.plantilla(memory, client), "plantillas": fabrica.opciones()}
 
 
 class Acceso(BaseModel):
@@ -536,6 +537,24 @@ def compartir_meta(request: Request, client: str, body: CuentaCompartida):
     moneda = vista.get("currency")
     return {"meta": _resumen(_memoria(), client)["meta"], "aviso": None if moneda == "CLP" else
             f"La cuenta usa {moneda or 'una moneda desconocida'}: Campañas solo muestra cuentas en pesos chilenos."}
+
+
+class PlantillaFabrica(BaseModel):
+    plantilla: str = Field("", max_length=40)
+
+
+@router.post("/api/accesos/plantilla")
+def asignar_plantilla(request: Request, client: str, body: PlantillaFabrica):
+    """Productos y fórmulas de fábrica para un negocio que revende lo mismo. "" la quita."""
+    _negocio(request, client, cambia=True)
+    with _estado_lock:
+        memory = _memoria()
+        try:
+            fabrica.asignar(memory, client, body.plantilla)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        memory.save()
+    return {"plantilla": fabrica.plantilla(memory, client)}
 
 
 class Recarga(BaseModel):

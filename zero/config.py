@@ -397,6 +397,61 @@ LOSETASCHILE_KIDNEY_EXTRA_BORDERS = 4
 # Aprovechamiento de cortes de la extensión: (ancho máximo de la franja en cm, franjas
 # por loseta). Franjas más anchas que el último límite no se juntan.
 LOSETASCHILE_CUT_REUSE_RULES = ((10, 3), (25, 2))
+
+# Plantillas de fábrica (zero/fabrica.py): lo que es del PRODUCTO y comparten todos los
+# que venden lo de una misma fábrica. Diego, 2026-12-27: un negocio que vende lo mismo que
+# PoolEdge hereda «los datos de la fábrica más las fórmulas de cálculo», nunca la forma en
+# que PoolEdge atiende. Por eso aquí NO van precios, medios de pago, horarios, dirección,
+# despacho, plazos ni tono: los pone cada negocio, y lo suyo manda sobre esto.
+PLANTILLAS_FABRICA = {
+    "losetas": {
+        "nombre": "Bordes de piscina y pastelones",
+        "ficha": """## Bordes de piscina
+Modelos: borde recto con nariz 50x50 cm (3 cm de espesor), borde ballena 50x40 cm y borde ballena con nariz 50x50 cm. El recto es liso en su superficie; el ballena es más levantado y más fácil de instalar en una piscina romana. Algunos llaman «rompeolas» al borde con nariz.
+
+## Piezas especiales de borde
+Cada modelo tiene su esquina. Para curvas de piscina romana hay borde ballena curvo 23x40 cm y contraesquina de borde ballena. La extensión de borde (terraza) mide 50x50 cm y 3 cm de espesor.
+
+## Pastelones
+De 40x40 cm y 2 cm de espesor: Sol, Sol rústico, Adoquín, Laja española, Ladrillo cruzado, Gregoriano y Flor de lis. De 50x50 cm: corrugado, liso y deck madera (3 cm de espesor). Durmientes de 16x40 cm y 3 cm de espesor. Sirven para interior y exterior y son antideslizantes.
+
+## Rendimiento de pastelones por metro cuadrado
+En 1 m² caben 6 pastelones de 40x40 o 4 de 50x50.
+
+## Colores
+Anaranjado, blanco, rojo, crema, beige, gris y amarillo.
+
+## Características y resistencia
+Las fichas de borde recto con nariz, esquina, extensión, deck y durmiente indican antideslizante, atérmico (no quema los pies) y de alta resistencia.
+
+## Peso por pieza
+Borde recto con nariz 15 kg, borde ballena 50x40 13 kg, extensión 50x50 13 kg.
+
+## Cómo se instala
+La puede hacer cualquier maestro. Se construye un radier en todo el perímetro, se instala encima y se deja fraguar 2 días antes de usar. En piscina de fibra los bordes se pegan con Bekron D/A; en piscina de concreto, con cemento. Los pastelones se fijan con Bekron normal sobre un radier nivelado.
+
+## Medidas y colores especiales
+La fábrica solo hace los modelos, medidas y colores de esta lista; no hace piezas a medida.
+""",
+    },
+}
+# Cuánto del chat se mira para calcular y cuánto de la ficha de fábrica viaja por mensaje.
+FABRICA_TURNOS = 20
+FABRICA_FICHA_MAX_CHARS = 1100
+FABRICA_INSTRUCCION = (
+    " Este negocio revende productos de fábrica: `data.fabrica` describe esos productos. Si algo "
+    "contradice a `data.knowledge`, manda `data.knowledge`. `data.fabrica` no trae precios, stock, "
+    "plazos, despacho ni medios de pago: si faltan en `data.knowledge`, no los inventes. Nunca "
+    "calcules cantidades de piezas por tu cuenta.")
+FABRICA_CON_CALCULO = (
+    " El sistema ya calculó las piezas de este pedido: {detalle}. Si vienen al caso, di esas "
+    "cantidades tal cual y no otras.{nota}")
+FABRICA_FALTA = (
+    " Para que el sistema calcule las piezas falta: {falta}. Si el cliente quiere cantidades o un "
+    "presupuesto, pide un solo dato, el primero, en forma natural.")
+FABRICA_A_PERSONA = (
+    " Este caso no se calcula solo ({motivo}). Si el cliente quiere cantidades o un presupuesto, usa "
+    "intent handoff.")
 # Despacho calculado por km (fórmula del cotizador del dueño): ida y vuelta, diésel según
 # rendimiento, chofer según zona y peajes. Los km los escribe Diego en el grupo de revisión
 # («despacho 25 km», «despacho 60 km fuera peajes 15000»); el código muestra el desglose

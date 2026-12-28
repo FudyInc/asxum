@@ -32,6 +32,7 @@ export default function AccesoCliente({ client, onAbrirConexiones, onClose }) {
           <div className="space-y-6">
             <Accesos client={client} usuarios={data.usuarios} onCambio={refrescar} />
             {data.saldo.prepago && <Saldo client={client} saldo={data.saldo} cobertura={data.cobertura} onCambio={refrescar} />}
+            <Fabrica client={client} plantilla={data.plantilla} plantillas={data.plantillas || []} onCambio={refrescar} />
             <AnunciosMeta client={client} meta={data.meta} onCambio={refrescar} />
             <Button variant="soft" onClick={onAbrirConexiones}><Plug size={14} /> Ver sus conexiones</Button>
           </div>
@@ -85,6 +86,25 @@ function Accesos({ client, usuarios, onCambio }) {
       )}
       {quitando && <p className="text-xs text-zinc-500">Solo cierra su entrada al panel: el agente sigue contestando mientras tenga saldo.</p>}
       {crear.isError && <p role="alert" className="text-sm text-rose-600">{crear.error.message}</p>}
+    </div>
+  )
+}
+
+/* Para un negocio que revende lo de una fábrica conocida: sus productos y el cálculo de piezas. */
+function Fabrica({ client, plantilla, plantillas, onCambio }) {
+  const guardar = useMutation({
+    mutationFn: (v) => api.asignarPlantilla(client, v),
+    onSuccess: (d) => { onCambio(); toast.success(d.plantilla ? 'Productos de fábrica cargados' : 'Productos de fábrica quitados') },
+  })
+  return (
+    <div className="space-y-3 border-t border-zinc-200 pt-5">
+      <SectionTitle className="text-sm">Productos de fábrica</SectionTitle>
+      <p className="text-xs text-zinc-500">Su agente conoce estos productos y calcula las piezas. No incluye precios, pagos, horarios ni despacho: esos los pone el negocio.</p>
+      <select value={guardar.isPending ? guardar.variables : plantilla || ''} disabled={guardar.isPending} onChange={(e) => guardar.mutate(e.target.value)} aria-label="Productos de fábrica" className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800">
+        <option value="">Ninguno</option>
+        {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+      </select>
+      {guardar.isError && <p role="alert" className="text-sm text-rose-600">{guardar.error.message}</p>}
     </div>
   )
 }
