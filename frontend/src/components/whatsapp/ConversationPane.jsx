@@ -181,7 +181,9 @@ export default function ConversationPane({ reportar, chat, messages = [], handof
         </Button>}
         {actionDisabledReason && <p className="w-full text-xs text-(--wa-meta)">{actionDisabledReason}</p>}
       </header>
-      <History reportar={reportar} key={chat.id} messages={messages} senderById={senderById} loadPhoto={loadPhoto} emptyReason={emptyReason} />
+      {/* Clave propia: el cuadro de respuesta (children) ya usa el id del chat, y dos vecinos
+          con la misma clave hacen que React deje en pantalla los chats anteriores. */}
+      <History reportar={reportar} key={'historial-' + chat.id} messages={messages} senderById={senderById} loadPhoto={loadPhoto} emptyReason={emptyReason} />
       {children}
     </section>
   )
