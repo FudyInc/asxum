@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, Literal, Optional
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -63,12 +63,14 @@ from zero import runs, tasks, telemetry, progress_log
 from zero.store import crm_status, estado_status, make_crm, make_memory
 from zero.vendors import clients_count_for
 from zero._supabase import SupabaseError
+import api_privacidad as privacidad
+from zero.privacidad import Funciones, para_exportar, propio
 
 CRM_PATH = os.environ.get("CRM_PATH", "crm.json")
 STATE_PATH = os.environ.get("STATE_PATH", "state.json")
 FINANCE_PATH = "finance.json"   # costos de la agencia — local, gitignorado
 
-app = FastAPI(title="ASXUM API", version="0.1.0",
+app = FastAPI(dependencies=[Depends(privacidad.proteger)], title="ASXUM API", version="0.1.0",
               description="Lead-gen B2B — pipeline y CRM por HTTP")
 
 # Open CORS so a frontend on another port (Vite, etc.) can call it during dev.
@@ -85,7 +87,7 @@ async def supabase_error_handler(request: Request, exc: SupabaseError):
     no al construirlas — por eso el manejo va acá, centralizado, y no en cada
     endpoint. 503 = "el servicio de datos está caído ahora", no un bug de ASXUM."""
     return JSONResponse(
-        {"detail": f"Servicio de datos en la nube no disponible: {exc}"},
+        {"detail": "Servicio de datos en la nube no disponible."},
         status_code=503,
     )
 
@@ -216,6 +218,8 @@ _ROLE_ALLOWED: dict = {
     # cambia plan, saldo, llaves, equipo, leads ni nada de otro negocio.
     "cliente": (
         ("GET", "/api/clients"),
+        ("GET", "/api/whatsapp/privacidad"),
+        ("POST", "/api/whatsapp/privacidad"),
         ("GET", "/api/conectar"),               # api_conectar.py: estado y opciones de SU negocio
         ("POST", "/api/conectar"),
         ("GET", "/api/onboarding/sheets"),
@@ -328,7 +332,9 @@ async def auth_guard(request: Request, call_next):
         if role is None:
             return JSONResponse({"detail": "sin rol asignado"}, status_code=403)
         if role != "admin" and not _role_may_access(role, request.method, path):
-            return JSONResponse({"detail": "sin permiso para este recurso"}, status_code=403)
+            motivo = ("Tu rol no permite revisar conversaciones." if privacidad.sensible(path, request.method)
+                      else "sin permiso para este recurso")
+            return JSONResponse({"detail": motivo}, status_code=403)
         if role in _SCOPED_ROLES:
             if not identity.get("clients"):
                 return JSONResponse({"detail": "sin clientes asignados"}, status_code=403)
@@ -341,7 +347,10 @@ async def auth_guard(request: Request, call_next):
             if any(c not in identity["clients"] for c in request.query_params.getlist("client")):
                 return JSONResponse({"detail": _CLIENT_NOT_FOUND}, status_code=404)
         request.state.auth = identity
-    return await call_next(request)
+    response = await call_next(request)
+    if path.startswith("/api/"):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 class Login(BaseModel):
@@ -848,8 +857,9 @@ def sheets_sync():
     crm = _crm()
     _, mrr = _accounts_and_mrr()
     finance_data = finance_summary(FINANCE_PATH, mrr_clp=mrr)
-    leads = crm.all_leads()
-    result = sync_all(spreadsheet_id, finance_data, leads)
+    leads = para_exportar(crm, make_memory(STATE_PATH, fresh=True))
+    from zero.config import PRIVACIDAD_HOJA
+    result = sync_all(spreadsheet_id, finance_data, leads, title=PRIVACIDAD_HOJA)
     return {**result, "leads_count": len(leads)}
 
 
@@ -957,7 +967,7 @@ def pooledge_excel_review(request: Request, client: str):
 @app.get("/api/board")
 def board(request: Request, client: str):
     _require_client(request, client)
-    crm = _crm()
+    crm = privacidad.vista(request, client)
     return {
         "client": client,
         "stages": [{"stage": s, "leads": crm.list(client, s)} for s in CRM_STAGES],
@@ -975,7 +985,7 @@ _LEAD_GROUPS = {
 @app.get("/api/leads")
 def leads(request: Request, client: str, group: str = "todos", limit: int = 50, offset: int = 0):
     _require_client(request, client)
-    crm = _crm()
+    crm = privacidad.vista(request, client)
     stages = _LEAD_GROUPS.get(group)
     rows = crm.query(client, stages=stages, limit=limit, offset=offset)
     counts = crm.counts(client)
@@ -993,7 +1003,7 @@ def leads_pending(request: Request, client: str):
     _require_client(request, client)
     if client not in make_memory(STATE_PATH).clients:
         raise HTTPException(status_code=404, detail="cliente no encontrado")
-    rows = _crm().pending_outreach(client)
+    rows = privacidad.vista(request, client).pending_outreach(client)
     return {"pending": [{
         "key": r.get("key"),
         "client_id": r.get("client_id"),
@@ -1016,7 +1026,7 @@ def leads_search(request: Request, q: str, client: str, limit: int = 20):
         raise HTTPException(status_code=400, detail="query muy corta (mínimo 2 caracteres)")
     if client not in make_memory(STATE_PATH).clients:
         raise HTTPException(status_code=404, detail="cliente no encontrado")
-    rows = _crm().search(q, limit=limit, client_id=client)
+    rows = privacidad.vista(request, client).search(q, limit=limit, client_id=client)
     return {"results": rows, "q": q, "limit": limit}
 
 
@@ -1510,17 +1520,14 @@ def set_client_integration(client: str, channel: str, body: IntegrationCredentia
 @app.get("/api/leads/{key}")
 def lead(request: Request, key: str, client: str):
     _require_client(request, client)
-    rec = _crm().get(client, key.lower())
-    if rec is None:
-        raise HTTPException(status_code=404, detail="lead no encontrado")
-    return rec
+    return privacidad.ficha(request, client, _crm(), key)
 
 
 @app.get("/api/leads/by-ad/{ad_id}")
 def leads_by_ad(request: Request, ad_id: str, client: str):
     """Leads que vinieron de un anuncio específico (click-to-WhatsApp)."""
     _require_client(request, client)
-    rows = _crm().leads_by_ad_id(client, ad_id)
+    rows = privacidad.vista(request, client).leads_by_ad_id(client, ad_id)
     return {"leads": rows, "ad_id": ad_id, "total": len(rows)}
 
 
@@ -1533,6 +1540,7 @@ class StageMove(BaseModel):
 def move_stage(request: Request, key: str, client: str, body: StageMove):
     _require_client(request, client)
     crm = _crm()
+    privacidad.ficha(request, client, crm, key)
     try:
         rec = crm.set_stage(client, key.lower(), body.stage, detail="api")
     except ValueError as e:
@@ -1540,7 +1548,7 @@ def move_stage(request: Request, key: str, client: str, body: StageMove):
     if rec is None:
         raise HTTPException(status_code=404, detail="lead no encontrado")
     crm.save()
-    return rec
+    return privacidad.ficha(request, client, crm, key)
 
 
 class Reply(BaseModel):
@@ -1554,11 +1562,10 @@ def register_reply(request: Request, key: str, client: str, body: Reply):
     _require_client(request, client)
     crm = make_crm(CRM_PATH)
     memory = make_memory(STATE_PATH)
-    if crm.get(client, key.lower()) is None:
-        raise HTTPException(status_code=404, detail="lead no encontrado")
+    privacidad.ficha(request, client, crm, key)
     zero = Zero(build_agents(mock=True), memory=memory, crm=crm)
     zero.register_reply(client, key.lower(), text=body.text, channel=body.channel)
-    return crm.get(client, key.lower())
+    return privacidad.ficha(request, client, crm, key)
 
 
 class SendOutreach(BaseModel):
@@ -1577,9 +1584,11 @@ def send_outreach(request: Request, key: str, client: str, body: SendOutreach):
     crm = make_crm(CRM_PATH)
     memory = make_memory(STATE_PATH)
     zero = Zero(build_agents(mock=True), memory=memory, crm=crm, outbox=make_outbox())
+    privacidad.ficha(request, client, crm, key, ausente=400)
     edits = {k: v for k, v in body.dict().items() if v is not None} or None
     try:
-        return zero.send_pending_outreach(client, key.lower(), message=edits)
+        out = zero.send_pending_outreach(client, key.lower(), message=edits)
+        return {**out, "lead": privacidad.ficha(request, client, crm, key)}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -1673,24 +1682,16 @@ def _whatsapp_local_model() -> str:
 
 
 def _agents_whatsapp(source=None):
-    """El cerebro que contesta un WhatsApp entrante.
-
-    Desde el 2026-11-08 contesta la NUBE gratis (Groq) con otro modelo de la nube
-    de respaldo, y el local no entra en la cadena: cargar qwen3:14b tumbó el PC dos
-    veces. `WHATSAPP_ENGINE["primary"] = "local"` vuelve al esquema anterior (local
-    adelante, nube detrás), y es también lo que corre si falta la key de la nube.
-
-    Este es el único frente del producto con motor local (ver
-    `config.WHATSAPP_ENGINE`, donde vive la política y el porqué). El resto del
-    sistema sigue usando `_agents_best` / `_agents_autonomous` sin cambios: la
-    jaula es deliberada y no se extiende sin decisión explícita.
-
-    Si el local no responde, contesta el respaldo (la nube gratis y, si la política
-    lo permite, la API paga) y se avisa al celular del dueño: que Ollama se caiga es
-    justo el evento que no debe pasar inadvertido.
-    """
+    """El negocio se conoce al despachar cada mensaje del lote."""
     from zero.config import WHATSAPP_ENGINE
     from zero.backends import FallbackBackend, LocalBackend
+    from zero.motor_whatsapp import ConciergeWhatsApp, MotorWhatsApp
+
+    def preparar(cadena, modo, claude=None):
+        motor = MotorWhatsApp(cadena, claude, _claude_sin_saldo, _warn_whatsapp_claude)
+        agents = build_agents(backend=motor, mock=False, source=source)
+        agents["CONCIERGE"] = ConciergeWhatsApp(backend=motor, source=source)
+        return agents, modo
 
     # WHATSAPP_MODEL cambia solo este canal; LOCAL_MODEL conserva el resto.
     model = _whatsapp_local_model()
@@ -1715,7 +1716,7 @@ def _agents_whatsapp(source=None):
         def _warn_paid(err: Exception) -> None:
             from zero.alerts import notify_owner
             notify_owner(
-                f"ASXUM: tampoco respondió la nube de WhatsApp ({err}). "
+                f"ASXUM: tampoco respondió la nube de WhatsApp ({type(err).__name__}). "
                 f"Estoy contestando con Claude (API paga).",
                 kind="whatsapp_paid_fallback",
             )
@@ -1728,7 +1729,7 @@ def _agents_whatsapp(source=None):
     def _warn(err: Exception) -> None:
         from zero.alerts import notify_owner
         notify_owner(
-            f"ASXUM: el motor local de WhatsApp no respondió ({err}). "
+            f"ASXUM: el motor local de WhatsApp no respondió ({type(err).__name__}). "
             f"Estoy contestando con {respaldo} hasta que vuelva.",
             kind="whatsapp_engine_fallback",
         )
@@ -1741,26 +1742,18 @@ def _agents_whatsapp(source=None):
             tail = _whatsapp_cloud_chain(model, url, paid=None) or _NoWhatsAppBackup()
             backend = FallbackBackend(claude, secondary=tail,
                                       on_fallback=_warn_whatsapp_claude)
-            agents = build_agents(backend=backend, mock=False, source=source)
-            agents["CONCIERGE"].prompt_file = "concierge-whatsapp-local.md"
-            return agents, "anthropic"
+            return preparar(backend, "anthropic", claude)
 
     if WHATSAPP_ENGINE.get("primary") in ("cloud", "anthropic") and cloud is not None:
         backend = _whatsapp_cloud_chain(model, url, paid=paid)
-        agents = build_agents(backend=backend, mock=False, source=source)
-        agents["CONCIERGE"].prompt_file = "concierge-whatsapp-local.md"
-        return agents, "cloud"
+        return preparar(backend, "cloud")
 
     # Con respaldo, una respuesta local vacía o sin JSON también cuenta como falla.
     local = LocalBackend(model=model, base_url=url, require_json=secondary is not None)
     if secondary is not None:
         local.timeout = float(WHATSAPP_ENGINE.get("local_timeout_with_backup_s") or 120.0)
     backend = FallbackBackend(local, secondary=secondary, on_fallback=_warn)
-    mode = "local"
-
-    agents = build_agents(backend=backend, mock=False, source=source)
-    agents["CONCIERGE"].prompt_file = "concierge-whatsapp-local.md"
-    return agents, mode
+    return preparar(backend, "local")
 
 
 class _NoWhatsAppBackup:
@@ -1792,7 +1785,7 @@ def _whatsapp_cloud_chain(model, url, paid=None):
     def _warn_cloud(err: Exception) -> None:
         from zero.alerts import notify_owner
         notify_owner(f"ASXUM: el modelo principal de WhatsApp en la nube no respondió "
-                     f"({err}). Contesta el respaldo.", kind="whatsapp_engine_fallback")
+                     f"({type(err).__name__}). Contesta el respaldo.", kind="whatsapp_engine_fallback")
     return FallbackBackend(cloud, secondary=tail or _NoWhatsAppBackup(),
                            on_fallback=_warn_cloud)
 
@@ -1825,17 +1818,19 @@ def _claude_sin_saldo(err: Exception) -> bool:
     return "credit balance" in str(err).lower()
 
 
-def _warn_whatsapp_claude(err: Exception) -> None:
-    """Aviso al dueño cuando Claude no contesta y entra Groq. El saldo agotado va
+def _warn_whatsapp_claude(err: Exception, *, derivar=False) -> None:
+    """Aviso al dueño cuando Claude no contesta. El saldo agotado va
     con su propio `kind`: no puede quedar tapado por el antirrebote de otra falla."""
     from zero.alerts import notify_owner
-    if _claude_sin_saldo(err):
-        notify_owner("ASXUM: se acabó el saldo de Anthropic. WhatsApp sigue "
-                     "contestando con Groq (gratis), con menos calidad. Para volver a "
-                     "Claude, carga saldo en console.anthropic.com/settings/billing.",
-                     kind="whatsapp_claude_sin_saldo")
+    if derivar or _claude_sin_saldo(err):
+        from zero.config import WHATSAPP_SALDO_AGOTADO
+        texto = WHATSAPP_SALDO_AGOTADO if derivar else (
+            "ASXUM: se acabó el saldo de Anthropic. WhatsApp sigue "
+            "contestando con Groq (gratis), con menos calidad. Para volver a "
+            "Claude, carga saldo en console.anthropic.com/settings/billing.")
+        notify_owner(texto, kind="whatsapp_claude_sin_saldo")
         return
-    notify_owner(f"ASXUM: Claude no respondió en WhatsApp ({str(err)[:200]}). "
+    notify_owner(f"ASXUM: Claude no respondió en WhatsApp ({type(err).__name__}). "
                  f"Contesta Groq (gratis) mientras tanto.",
                  kind="whatsapp_engine_fallback")
 
@@ -2004,7 +1999,7 @@ def whatsapp_web_status(client: str):
         raise HTTPException(status_code=409, detail="WhatsApp Web no está seleccionado")
     from zero.whatsapp_web import bridge_request
     try:
-        return bridge_request("/status", client_id=client)
+        return privacidad.estado_puente(client, bridge_request("/status", client_id=client))
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -2207,7 +2202,7 @@ def whatsapp_web_reply(chat_id: str, body: WhatsAppWebReply,
                 memory.add_turn(client, rec["key"], "agent", text)
                 memory.save()
         except Exception:
-            logging.exception("No se pudo registrar la respuesta manual en el CRM")
+            logging.warning("No se pudo registrar la respuesta manual en el CRM")
     return result
 
 
@@ -2285,8 +2280,7 @@ def whatsapp_attention_linear(body: AttentionLinear, client: str = Query(...)):
             hueco.update(linear_id=issue["id"], linear_identifier=issue["identifier"],
                          linear_url=issue["url"], linear_enviado=datetime.now(timezone.utc).isoformat())
         else:
-            logging.warning("Linear: el caso %s de %s desapareció tras crear %s (%s)",
-                            body.clave, client, issue["identifier"], issue["url"])
+            logging.warning("Linear: un caso de %s desapareció tras crear %s", client, issue["identifier"])
         memory.log("linear_issue", client=client, clave=body.clave,
                    identifier=issue["identifier"], accion=accion)
         memory.save()
@@ -2602,6 +2596,7 @@ def whatsapp_simulate(request: Request, body: Simulate):
     memory = make_memory(STATE_PATH)
     if body.client not in memory.clients:
         raise HTTPException(status_code=404, detail="cliente no encontrado")
+    privacidad.revisar_ficha(request, body.client, memory)
     prepago = planes.es_prepago(memory, body.client)
     if not prepago and (getattr(request.state, "auth", None) or {}).get("role") == "cliente":
         raise HTTPException(status_code=409, detail="Este negocio todavía no tiene conversaciones asignadas.")
@@ -2615,13 +2610,16 @@ def whatsapp_simulate(request: Request, body: Simulate):
         motivo = planes.admitir_prepago(memory, body.client, _CONTACTO_PRUEBA)
         if motivo:
             raise HTTPException(status_code=409, detail=motivo)
+    if (body.lead or {}).get("key"):
+        privacidad.exigir(request, body.client)
     inicio, res = datetime.now(timezone.utc), {}
     vendor = memory.get_vendor(body.vendor_id) if body.vendor_id else None
     try:
         agents, mode = _agents_whatsapp()
         res = Zero(agents, memory=memory).converse_result(
             body.client, body.message, lead=body.lead or {},
-            history=body.history, vendor=vendor)
+            history=body.history, vendor=vendor,
+            ejemplos=privacidad.autorizado(request, body.client))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"el agente falló: {e}")
     finally:
@@ -2995,7 +2993,7 @@ class FollowupsRun(BaseModel):
 
 
 @app.post("/api/followups")
-def run_followups_endpoint(req: FollowupsRun):
+def run_followups_endpoint(req: FollowupsRun, request: Request):
     """Antes esto solo se podía correr por consola (`main.py --action
     followups`) — sin esto, el modo revisión que agregamos a TRACKER no tenía
     forma de dispararse desde el dashboard. Nota: sigue siendo un disparo
@@ -3004,7 +3002,8 @@ def run_followups_endpoint(req: FollowupsRun):
     memory = make_memory(STATE_PATH)
     agents, mode = _agents_best()
     zero = Zero(agents, memory=memory, crm=crm, outbox=make_outbox())
-    out = zero.run_followups(req.client, as_of=req.as_of, auto_send=req.auto_send)
+    filtro = privacidad.seguimientos(request, req.client, crm, memory)
+    out = zero.run_followups(req.client, as_of=req.as_of, auto_send=req.auto_send, filtro=filtro)
     out["mode"] = mode
     return out
 
@@ -3191,7 +3190,7 @@ class AgentProfileBody(BaseModel):
     instructions: str = ""
     whatsapp_number: str = ""
     quote_mode: Optional[Literal["precios", "manual", "automatic"]] = None
-    response_mode: Literal["manual", "automatic"] = "manual"
+    response_mode: Literal["manual", "automatic", "aprendiz"] = "manual"
     # Derivación a una persona (2026-12-19). None = no se envió: se conserva lo guardado, para
     # que un dashboard que aún no muestra estos campos no los borre al guardar el perfil.
     derivacion_whatsapp_dueno: Optional[str] = None
@@ -3306,19 +3305,24 @@ def _switch_response_mode(memory, client: str, mode: str) -> list:
     """Aplica el cambio de modo sin guardar. Manual → automático pausa los chats del
     período manual (si el puente falla, levanta y no cambia nada). Pasar a manual
     nunca depende del puente: es el freno de emergencia."""
+    from zero import aprendiz
+    if client == "losetaschile" and mode == "aprendiz":
+        raise HTTPException(409, "Aprendiz no está disponible para este negocio.")
     previous = memory.get_client_agent_profile(client).get("response_mode") or "automatic"
     paused = _pause_chats_on_activation(memory, client) if (
-        previous == "manual" and mode == "automatic") else []
+        previous == "manual" and mode in ("automatic", "aprendiz")) else []
+    if previous == "aprendiz" and mode != previous:
+        aprendiz.cerrar(client)
     state = memory.clients.setdefault(client, {})
     if mode == "manual" and previous != "manual":
         state["manual_since"] = datetime.now(timezone.utc).isoformat()
-    elif mode == "automatic":
+    elif mode in ("automatic", "aprendiz"):
         state.pop("manual_since", None)
     return paused
 
 
 class ResponseModeBody(BaseModel):
-    response_mode: Literal["manual", "automatic"]
+    response_mode: Literal["manual", "automatic", "aprendiz"]
 
 
 @app.post("/api/whatsapp/response-mode")
@@ -3981,7 +3985,7 @@ def list_functions(client: str):
     memory = make_memory(STATE_PATH)
     if client not in memory.clients:
         raise HTTPException(status_code=404, detail="cliente no encontrado")
-    return {"functions": [fn for fn in memory.list_functions()
+    return {"functions": [privacidad.funcion(fn) for fn in memory.list_functions()
                           if (fn.get("lookup_scope") or {}).get("client_id") == client]}
 
 
@@ -4030,11 +4034,12 @@ def upsert_function(body: FunctionBody, request: Request):
         "created_by": existing.get("created_by") or _current_identity_label(request),
         "created_at": existing.get("created_at") or now,
         "updated_at": now,
-        "last_run": existing.get("last_run"),
+        "last_run": privacidad.funcion(existing).get("last_run") if existing else None,
+        "solo_prospectos": bool(existing.get("solo_prospectos")),
     }
     memory.upsert_function(fn)
     memory.save()
-    return {"function": fn}
+    return {"function": privacidad.funcion(fn)}
 
 
 @app.delete("/api/functions/{function_id}")
@@ -4064,14 +4069,16 @@ def run_function(function_id: str, client: str):
         raise HTTPException(status_code=409, detail="esa función está deshabilitada")
 
     crm = make_crm(CRM_PATH)
+    visible = crm if propio(client) else Funciones(crm, memory, client)
     try:
-        updated, out = execute(fn, crm, event="manual", timeout=_FUNCTION_RUN_TIMEOUT,
+        updated, out = execute(fn, visible, event="manual", timeout=_FUNCTION_RUN_TIMEOUT,
                               zero=_zero_for_actions(crm, memory))
     except MissingScopeError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except ValueError as e:   # ctx no pasó _assert_ctx_is_safe — no debería pasar nunca
         raise HTTPException(status_code=500, detail=f"ctx inválido para el sandbox: {e}")
 
+    privacidad.marcar_resultado(updated)
     memory.upsert_function(updated)
     memory.save()
     return {"function": updated, "run": out}
@@ -4103,10 +4110,14 @@ def _run_due_function(fn: dict) -> None:
     try:
         crm = make_crm(CRM_PATH)
         from zero.functions import execute
-        updated, _out = execute(fn, crm, event="schedule.tick", timeout=_FUNCTION_RUN_TIMEOUT,
+        client = fn["lookup_scope"]["client_id"]
+        visible = crm if propio(client) else Funciones(crm, memory, client)
+        updated, _out = execute(fn, visible, event="schedule.tick", timeout=_FUNCTION_RUN_TIMEOUT,
                                zero=_zero_for_actions(crm, memory))
+        privacidad.marcar_resultado(updated)
     except Exception as e:   # noqa: BLE001 — degradar, nunca tumbar el scheduler
         updated = dict(fn)
+        updated.pop("solo_prospectos", None)
         updated["last_run"] = {
             "at": datetime.now(timezone.utc).isoformat(),
             "ok": False, "result_summary": str(e)[:500], "error": str(e)[:500],
@@ -4142,7 +4153,12 @@ def _scheduler_loop() -> None:
 
 
 from api_conectar import router as _conectar_router   # noqa: E402
+from api_aprendiz import router as _aprendiz_router   # noqa: E402
 app.include_router(_conectar_router)
+app.include_router(_aprendiz_router)
+from api_reportes import router as _reportes_router  # noqa: E402
+app.include_router(_reportes_router)
+app.include_router(privacidad.router)
 
 
 @app.on_event("startup")

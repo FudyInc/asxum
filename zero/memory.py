@@ -698,7 +698,8 @@ class SessionMemory:
 
     def log(self, action: str, **fields: Any) -> None:
         """Record any client-facing or state-changing action."""
-        self.actions.append({"ts": _now(), "action": action, **fields})
+        from .privacidad import bitacora
+        self.actions.append({"ts": _now(), "action": action, **bitacora(action, fields)})
 
     # --- persistence ---------------------------------------------------------
     def save(self) -> None:

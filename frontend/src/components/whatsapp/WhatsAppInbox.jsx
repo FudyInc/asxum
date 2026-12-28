@@ -1,3 +1,4 @@
+import { Reportar } from '../Reportes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -31,7 +32,7 @@ function leadForChat(leads, chatId) {
 /* Bandeja de WhatsApp Web conectada a los datos reales: estado del puente y QR,
    chats, mensajes, tomar/soltar chat y respuesta del equipo. La presentación vive
    en los componentes de esta carpeta; aquí solo se consulta y se decide qué mostrar. */
-export default function WhatsAppInbox({ client, expectedNumber, responseMode, leads = EMPTY, atencion = true }) {
+export default function WhatsAppInbox({ reportar = false, client, expectedNumber, responseMode, leads = EMPTY, atencion = true }) {
   const clientLabel = useClientLabel()
   const location = useLocation()
   const nav = useNavigate()
@@ -60,7 +61,7 @@ export default function WhatsAppInbox({ client, expectedNumber, responseMode, le
     queryKey: ['whatsapp-attention', client], queryFn: () => api.whatsappAttention(client),
     enabled: atencion && showsAttentionQueue(client), refetchInterval: 30000, retry: false,
   })
-  const messages = useQuery({ queryKey: ['whatsapp-web-messages', client, selected], queryFn: () => api.whatsappWebMessages(client, selected), enabled: ready && !!selected, refetchInterval: 5000, retry: false })
+  const messages = useQuery({ queryKey: ['whatsapp-web-messages', client, selected], queryFn: () => reportar ? api.mensajesCliente(client, selected) : api.whatsappWebMessages(client, selected), enabled: ready && !!selected, refetchInterval: 5000, retry: false })
 
   const refreshChat = (chatId = selected) => {
     qc.invalidateQueries({ queryKey: ['whatsapp-web-messages', client, chatId] })
@@ -117,7 +118,8 @@ export default function WhatsAppInbox({ client, expectedNumber, responseMode, le
 
       {status.isError && <p role="alert" className="neu rounded-panel px-4 py-3 text-sm text-fg">{status.error.message}. Revisa la conexión de WhatsApp Web.</p>}
       {status.data?.state === 'ready' && !ready && <p role="alert" className="neu rounded-panel px-4 py-3 text-sm text-fg">El número conectado no coincide con el asignado a {clientLabel(client)}. La bandeja queda bloqueada para evitar responder desde otra empresa.</p>}
-      {status.data?.state === 'scan_qr' && status.data.qr && (
+      {reportar && status.data?.state === 'scan_qr' && <p>Vuelve a Conectar para vincular WhatsApp.</p>}
+      {!reportar && status.data?.state === 'scan_qr' && status.data.qr && (
         <div className="neu panel flex flex-wrap items-center gap-5 text-sm text-fg-muted">
           <img src={status.data.qr} alt="Código QR para vincular WhatsApp Web" className="size-44 rounded-control bg-white p-2" />
           <p className="max-w-sm">En el teléfono, abre WhatsApp → Dispositivos vinculados → Vincular dispositivo y escanea el código.</p>
@@ -133,7 +135,8 @@ export default function WhatsAppInbox({ client, expectedNumber, responseMode, le
             inbox={<ChatList chats={allChats} selectedId={selected} onSelect={setSelected}
               attentionItems={attentionItems} responseMode={responseMode} emptyReason={listEmpty} />}
             conversation={
-              <ConversationPane chat={current} messages={messages.data?.messages || EMPTY} handoff={activeHandoff}
+              <ConversationPane reportar={reportar ? mensaje => <Reportar client={client} chat={selected} mensaje={mensaje} largo={messages.data.largo} /> : null}
+                chat={current} messages={messages.data?.messages || EMPTY} handoff={activeHandoff}
                 responseMode={handoffUnknown ? undefined : responseMode} attention={Boolean(order)} emptyReason={conversationEmpty}
                 loadPhoto={(messageId, signal) => api.whatsappWebPhoto(client, selected, messageId, signal)}
                 onTake={() => handoff.mutate(true)} onRelease={() => handoff.mutate(false)}

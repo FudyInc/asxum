@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { usePrivacidad } from './Privacidad'
 import { api } from '../lib/api'
 import { showsAttentionQueue, attentionCaseKey, attentionOf, handoffKey, unseenAttentionCases, unseenHumanRequests } from '../lib/whatsapp-attention'
 
@@ -19,6 +20,8 @@ function scrollToAttention() {
 }
 
 export default function WhatsAppAttentionWatcher({ client, enabled, onOpen }) {
+  const privacidad = usePrivacidad(client, enabled)
+  enabled = enabled && privacidad.visible
   const seenRef = useRef(new Set())
   const attnSeenRef = useRef(new Set())
   const nav = useNavigate()

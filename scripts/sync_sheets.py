@@ -40,9 +40,11 @@ def main() -> int:
     crm = api._crm()
     _, mrr = api._accounts_and_mrr()
     finance_data = finance_summary(api.FINANCE_PATH, mrr_clp=mrr)
-    leads = crm.all_leads()
+    from zero.privacidad import para_exportar
+    leads = para_exportar(crm, api.make_memory(api.STATE_PATH, fresh=True))
 
-    result = sync_all(spreadsheet_id, finance_data, leads)
+    from zero.config import PRIVACIDAD_HOJA
+    result = sync_all(spreadsheet_id, finance_data, leads, title=PRIVACIDAD_HOJA)
     ok_finance = bool(result.get("finance"))
     ok_leads = bool(result.get("leads"))
     print(f"[sync_sheets] finanzas: {'ok' if ok_finance else 'FALLÓ'} · "

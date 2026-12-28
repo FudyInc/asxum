@@ -21,8 +21,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import consumo, cuestionario, planes
+from . import aprendiz, consumo, cuestionario, fabrica, planes
 from .backends import MotorCaido
+from . import privacidad
 from .config import (CUESTIONARIO_MOTIVO_DERIVAR, CUESTIONARIO_MOTIVO_PASAR, LOSETASCHILE_AGENT, LOSETASCHILE_FACTORY_GROUP_ID, PRESUPUESTO_ACUSE_CLIENTE, REVIEW_GROUP_NOTICE_ASK_CHARS,
                      REVIEW_GROUP_NOTICE_DEBOUNCE_HOURS, REVIEW_GROUP_NOTICE_NO_NAME,
                      REVIEW_GROUP_NOTICE_NO_TEXT, REVIEW_GROUP_NOTICE_PREFIX,
@@ -803,7 +804,8 @@ class Zero:
                     if evento == "review_group_notice":
                         send_group_text(client_id, to_phone_id, destino, notice)
                     else:
-                        send_owner_text(client_id, to_phone_id, destino, notice)
+                        send_owner_text(client_id, to_phone_id, destino,
+                                         privacidad.destino(client_id, destino, notice))
                 except Exception as exc:  # un aviso auxiliar nunca rompe la derivación
                     if REVIEW_GROUP_UNCONFIRMED_MARK not in str(exc):
                         notices[firma] = (datetime.now(timezone.utc) + timedelta(
@@ -843,13 +845,13 @@ class Zero:
         avisos[firma] = (now + timedelta(hours=REVIEW_GROUP_NOTICE_DEBOUNCE_HOURS)).isoformat()
         from .alerts import notify_owner
         phone = re.sub(r"\D", "", rec.get("phone") or from_contact or "")
-        alert = notify_owner(DERIVACION_SIN_DESTINO_TEMPLATE.format(
+        alert = notify_owner(privacidad.aviso(client_id, DERIVACION_SIN_DESTINO_TEMPLATE.format(
             empresa=client_data(self.memory, client_id).rules()["display_name"],
             cliente=" ".join(str(profile_name or rec.get("name") or "").split())[:80]
             or REVIEW_GROUP_NOTICE_NO_NAME,
             chat=f"https://wa.me/{phone}" if phone else key,
             pidio=" ".join((text or "").split())[:REVIEW_GROUP_NOTICE_ASK_CHARS] or REVIEW_GROUP_NOTICE_NO_TEXT,
-            motivo=reason, problema=problema), kind="derivacion_sin_destino", throttle_minutes=0)
+            motivo=reason, problema=problema), problema), kind="derivacion_sin_destino", throttle_minutes=0)
         if alert.get("status") == "error":    # un fallo claro se reintenta pronto, no en 6 h
             avisos[firma] = (datetime.now(timezone.utc) + timedelta(
                 minutes=REVIEW_GROUP_NOTICE_RETRY_MINUTES)).isoformat()
@@ -867,14 +869,18 @@ class Zero:
             return
         from .alerts import notify_owner
         name = client_data(self.memory, client_id).rules()["display_name"]
-        alert = notify_owner(
+        alert = notify_owner(privacidad.aviso(client_id,
             f"{name}: {reason.lower()}.\n"
             f"Cliente: {rec.get('name') or 'sin nombre'} (+{rec.get('phone') or key})\n"
             f"Escribió: {(text or '')[:200]}\n"
-            "El agente quedó en pausa en ese chat; respóndele tú.",
+            "El agente quedó en pausa en ese chat; respóndele tú."),
             kind="whatsapp_person", throttle_minutes=0)
         self.memory.log("owner_alert", client=client_id, lead=key, kind="whatsapp_person",
                         status=alert.get("status"))
+
+    def _en_aprendiz(self, client_id: str) -> bool:
+        return bool(client_id) and client_id != "losetaschile" and \
+            self.memory.get_client_agent_profile(client_id).get("response_mode") == "aprendiz"
 
     def _deliver(self, client_id: str, lead_key: str, to: Optional[str],
                  msg: Dict[str, Any], wa_creds: Optional[Tuple[Optional[str], Optional[str]]] = None) -> Dict[str, Any]:
@@ -884,6 +890,12 @@ class Zero:
         outbox uses these only when sending for real. `wa_creds` overrides the
         sender (e.g. reply from the number a lead wrote to); when omitted, it falls
         back to the client's assigned vendor."""
+        # Aprendiz: por este punto pasa todo envío automático, así que ninguna rama puede saltarse
+        # la aprobación del dueño. Lo aprobado en Conectar sale por zero/aprendiz.py.
+        if (msg.get("channel") or "") == "whatsapp" and self._en_aprendiz(client_id) and not msg.get("aprobado"):
+            return {"channel": "whatsapp", "to": to, "status": "not_sent", "via": "aprendiz",
+                    "error": "Este negocio aprueba cada mensaje antes de enviarlo."}
+        msg = {k: v for k, v in msg.items() if k != "aprobado"}
         vendor = self.vendor_for(client_id) if client_id else {}
         if wa_creds is None and (msg.get("channel") or "") == "whatsapp" and client_id:
             wa_creds = credentials_for(vendor)
@@ -907,6 +919,9 @@ class Zero:
         if vendor.get("name") and (msg.get("channel") or "") == "email":
             payload["from_name"] = vendor["name"]
         res = self.outbox.send(payload, wa_creds=wa_creds)
+        if msg.get("whatsapp_chat_id") and msg.get("channel") == "whatsapp":
+            from .reportes import registrar_envio
+            registrar_envio(self.memory, client_id, lead_key, res)
         if self.crm:
             detail = f"{res['channel']} → {to or '—'} [{res['status']}/{res['via']}]"
             if res.get("error"):
@@ -941,7 +956,8 @@ class Zero:
             pass
         self.memory.set_agent_status(agent_name, resp.status)
         self.memory.log(
-            "dispatch", agent=agent_name, task_id=task.task_id, status=resp.status, notes=resp.notes
+            "dispatch", agent=agent_name, task_id=task.task_id, status=resp.status,
+            notes=resp.notes if privacidad.propio(task.client_id) else ""
         )
         return resp
 
@@ -1125,7 +1141,7 @@ class Zero:
         to = rec.get("email") or rec.get("phone")
         to_send = ({**msg, "whatsapp_send_type": "template"}
                   if msg.get("channel") == "whatsapp" else msg)
-        res = self._deliver(client_id, lead_key, to, to_send)
+        res = self._deliver(client_id, lead_key, to, {**to_send, "aprobado": True})
         self.crm.set_outreach(client_id, lead_key,
                               {**msg, "status": "sent" if res["status"] == "sent" else "failed"})
         if res["status"] == "sent":
@@ -1263,7 +1279,7 @@ class Zero:
         # mandar a mano desde el dashboard — ver _draft_first_touch)
         sequences_opened, sent, drafted = (0, 0, 0)
         if write_outreach and messages:
-            if auto_send:
+            if auto_send and not self._en_aprendiz(client_id):
                 sequences_opened, sent = self._send_first_touch(client_id, qualified, messages)
             else:
                 drafted = self._draft_first_touch(client_id, qualified, messages)
@@ -1300,7 +1316,7 @@ class Zero:
 
     # --- follow-ups (TRACKER) -----------------------------------------------
     def run_followups(self, client_id: str, as_of: Optional[str] = None,
-                      auto_send: bool = True) -> Dict[str, Any]:
+                      auto_send: bool = True, *, filtro=None) -> Dict[str, Any]:
         """Advance every due follow-up: draft the next step, then reschedule/close.
 
         `auto_send=False` (modo revisión, mismo patrón que run_pipeline): cada
@@ -1308,11 +1324,14 @@ class Zero:
         aprobar a mano desde el dashboard — ver Zero.send_pending_outreach. La
         secuencia NO avanza hasta que de verdad se manda, así el mismo paso no
         se pierde ni se duplica entre corridas."""
+        auto_send = auto_send and not self._en_aprendiz(client_id)
         cfg = tier_config(self.memory.clients.get(client_id, {}).get("tier", "STARTER"))
         # First, sweep the inbox: whoever already replied gets its sequence closed
         # here and is never nudged below.
         replies = self.check_replies()
         due = self.memory.due_sequences(client_id, as_of=as_of)
+        if filtro is not None:
+            due = [s for s in due if filtro(s)]
         if not due:
             return {"client_id": client_id, "followups": [], "advanced": 0,
                     "replies_detected": replies["matched"],
@@ -1521,7 +1540,8 @@ class Zero:
                         channel: str = "whatsapp",
                         history: Optional[List[Dict[str, Any]]] = None,
                         vendor: Optional[Dict[str, Any]] = None,
-                        feedback: str = "", open_menu: str = "") -> Dict[str, Any]:
+                        feedback: str = "", open_menu: str = "",
+                        ejemplos: bool = True) -> Dict[str, Any]:
         """Draft a reply to an inbound message using the client's business context
         (ICP + base de conocimiento + historial del diálogo). Pure drafting —
         doesn't send. Returns the full CONCIERGE result ({reply, intent}) so
@@ -2033,6 +2053,10 @@ class Zero:
                              "». Responde solo su duda, en una o dos frases y con la ficha; "
                              "no saludes, no repitas la lista de opciones ni hagas otra "
                              "pregunta. Si la ficha no responde la duda, usa intent handoff.")
+        # Plantilla de fábrica (zero/fabrica.py): datos de producto y piezas ya calculadas.
+        de_fabrica = fabrica.contexto(self.memory, client_id, message, order_history)
+        if de_fabrica:
+            instructions += de_fabrica["instrucciones"]
         if feedback:
             instructions += " Corrección obligatoria de la respuesta anterior: " + feedback[:450]
         if greeting:
@@ -2069,9 +2093,13 @@ class Zero:
             instructions=instructions,
             data={"message": message, "lead": lead_context, "icp": _icp_para_outreach(icp), "vendor": persona,
                   "knowledge": knowledge, "history": history or [],
-                  "quote": quote or {}, "greeting": greeting},
+                  "quote": quote or {}, "greeting": greeting,
+                  **({"fabrica": de_fabrica["ficha"]} if de_fabrica else {})},
             constraints=Constraints(channels=[channel]),
         )
+        if ejemplos:        # llevan mensajes de clientes: solo para quien puede verlos
+            aprendiz.guiar(task)
+        instructions = task.instructions
         # En modo «precios» el modelo puede citar montos que están tal cual en los datos del
         # negocio (precio unitario del catálogo, despacho de la ficha): no son inventados. Sin
         # esto `check_reply` rechazaba cualquier cifra y la respuesta terminaba vacía (ensayo
@@ -2085,13 +2113,24 @@ class Zero:
                        if i.get("unit_price") is not None]
             montos_permitidos = {int(p) for p in precios} | {int(round(p)) for p in precios}
             montos_permitidos |= montos_en(knowledge or "")
+
+        def revisar(res: Dict[str, Any]) -> List[str]:
+            fallas = (check_reply(res, montos_permitidos=montos_permitidos)
+                      if local_whatsapp and channel == "whatsapp" else
+                      ["respuesta vacía"] if not isinstance(res.get("reply"), str) or
+                      not res["reply"].strip() else [])
+            ajenas = fabrica.cantidades_ajenas(res.get("reply") or "", de_fabrica["calculo"], message,
+                                               order_history) if de_fabrica and not fallas else []
+            return fallas + ([f"dio cantidades de piezas que el sistema no calculó ({', '.join(ajenas)})"]
+                             if ajenas else [])
+
         with consumo.a_nombre_de(client_id):
             resp = self.dispatch("CONCIERGE", task)
+        from .motor_whatsapp import derivacion
+        if entrega := derivacion(resp):
+            return entrega
         result = dict(resp.result or {})
-        failures = (check_reply(result, montos_permitidos=montos_permitidos)
-                    if local_whatsapp and channel == "whatsapp" else
-                    ["respuesta vacía"] if not isinstance(result.get("reply"), str) or
-                    not result["reply"].strip() else [])
+        failures = revisar(result)
         if failures:
             retry = TaskPayload(
                 agent="CONCIERGE", client_id=client_id or "", client_tier="",
@@ -2102,11 +2141,10 @@ class Zero:
             )
             with consumo.a_nombre_de(client_id):
                 resp = self.dispatch("CONCIERGE", retry)
+            if entrega := derivacion(resp, ultimo=True):
+                return entrega
             result = dict(resp.result or {})
-            failures = (check_reply(result, montos_permitidos=montos_permitidos)
-                        if local_whatsapp and channel == "whatsapp" else
-                        ["respuesta vacía"] if not isinstance(result.get("reply"), str) or
-                        not result["reply"].strip() else [])
+            failures = revisar(result)
             if failures:
                 logging.error("CONCIERGE no produjo respuesta válida tras dos intentos "
                               "(status=%s, keys=%s, fallas=%s: %s)",
@@ -2380,6 +2418,18 @@ class Zero:
         profile = self.memory.get_client_agent_profile(client_id)
         response_mode = profile.get("response_mode") or "automatic"
         handoff = self.memory.get_whatsapp_handoff(client_id, handoff_key) if channel == "whatsapp" else None
+        revision = (channel == "whatsapp" and response_mode == "aprendiz" and client_id != "losetaschile")
+        propuesta = aprendiz.iniciar(client_id, handoff_key) if revision else None
+
+        def proponer(body, intent, *, contar=True, oferta=""):
+            vigente = aprendiz.proponer(
+                self.memory, client_id, propuesta, key, rec.get("phone") or from_contact,
+                to_phone_id, whatsapp_chat_id, whatsapp_message_id, text, body,
+                contar=contar, oferta=oferta)
+            return {"matched": True, "manual_review": True, "intent": intent, "reply": "",
+                    "company": rec.get("company"), "delivery": {"status": "not_sent",
+                    "reason": "aprendiz" if vigente else "reemplazada"}, **out}
+
         if response_mode == "manual" or handoff:
             if channel == "whatsapp" and client_id == "losetaschile":
                 history = without_choice_slips(current_order(self.memory.get_conversation(client_id, key)))
@@ -2491,7 +2541,7 @@ class Zero:
                    # The owner reviews the photo; the customer knows it arrived.
                    "Gracias, recibí la foto. La revisamos y le respondemos por este chat."
                    if photo else "")
-            if client_data(self.memory, client_id).rules()["silent_review"] and channel == "whatsapp":
+            if revision or (client_data(self.memory, client_id).rules()["silent_review"] and channel == "whatsapp"):
                 ack = ""
             if ack:
                 if live_messages is not None:
@@ -2557,6 +2607,8 @@ class Zero:
                      pending=self.memory.lead_notes(client_id, key).get("budget_review"),
                      data=client_data(self.memory, client_id))))):
             body = build_info_summary(self.memory.get_client_icp(client_id), rec)
+            if revision:
+                return proponer(body, "fulfill", contar=False, oferta="fulfill")
             out_channel, to = pick_channel(text, rec, default_channel=channel)
             if live_messages is not None:
                 try:
@@ -2628,8 +2680,11 @@ class Zero:
                      LOSETASCHILE_AGENT.get("modo") == "conduce")
         # Plan del agente (zero/planes.py): cupo mensual y tope diario antes de llamar al modelo.
         # PoolEdge (agent_led) revisa su propio tope dentro de losetas_agent.
-        blocked_reason = (planes.admitir(self.memory, client_id, key, controlar_tope=not agent_led)
-                          if channel == "whatsapp" else None)
+        if revision:
+            blocked_reason = aprendiz.admitir(self.memory, client_id, key)
+        else:
+            blocked_reason = (planes.admitir(self.memory, client_id, key, controlar_tope=not agent_led)
+                              if channel == "whatsapp" else None)
         if agent_led and not blocked_reason:
             from .losetas_agent import responder as agent_reply
             res = agent_reply(
@@ -2689,6 +2744,9 @@ class Zero:
             if uso_plan is not None:
                 self.memory.clients.setdefault(client_id, {})["uso_whatsapp"] = uso_plan
             fresh_profile = self.memory.get_client_agent_profile(client_id)
+            if (not revision and client_id != "losetaschile" and
+                    fresh_profile.get("response_mode") == "aprendiz"):
+                return hold_for_whatsapp_review("Cambió el modo durante la redacción.")
             if fresh_profile.get("response_mode") == "manual" or \
                     fresh_memory.get_whatsapp_handoff(client_id, handoff_key):
                 return hold_for_whatsapp_review("El equipo tomó el chat durante la redacción.")
@@ -2930,7 +2988,8 @@ class Zero:
             # Presupuesto genérico: el borrador va al grupo del dueño, nunca al cliente. Al
             # cliente solo el acuse, y solo si el borrador llegó al grupo; si no, Atención.
             from . import presupuestos
-            self.memory.add_turn(client_id, key, "lead", text)
+            if not revision:
+                self.memory.add_turn(client_id, key, "lead", text)
             review = presupuestos.enviar_a_revision(
                 self.memory, client_id, res["presupuesto"], lead_key=key,
                 nombre=name_from_profile or rec.get("name") or "",
@@ -2938,6 +2997,8 @@ class Zero:
                 to_phone_id=to_phone_id or "", emitido=review_today().isoformat())
             customer_ack = None
             if review["status"] == "error":
+                if revision:
+                    self.memory.add_turn(client_id, key, "lead", text)
                 self.memory.add_knowledge_gap(
                     client_id, text, review["motivo"], chat_id=whatsapp_chat_id or key,
                     contacto=rec.get("name") or rec.get("phone") or "", lead_key=key, tipo="pedido")
@@ -2945,6 +3006,8 @@ class Zero:
                 # El borrador y su firma quedan en disco ANTES del acuse: si el acuse se cae,
                 # el reintento no repite el borrador en el grupo y el PR 3 lo encuentra.
                 self.memory.save()
+                if revision:
+                    return proponer(PRESUPUESTO_ACUSE_CLIENTE, "pricing", contar=False)
                 try:
                     customer_ack = self._deliver(
                         client_id, key, rec.get("phone") or from_contact,
@@ -3049,7 +3112,7 @@ class Zero:
             reply = _OLD_BRAND.sub("PoolEdge", reply)
             if not agent_led:  # el agente ya escribe en párrafos; partirlo por frases lo desordena
                 reply = format_whatsapp_reply(reply)
-        not_known = (not agent_led and client_id == "losetaschile" and channel == "whatsapp" and
+        not_known = (not agent_led and (client_id == "losetaschile" or revision) and channel == "whatsapp" and
                      intent != "handoff" and not res.get("flow_step") and
                      _admits_not_knowing(reply))
         generic_notice = (client_data(self.memory, client_id).rules()["silent_review"] and channel == "whatsapp" and
@@ -3107,7 +3170,8 @@ class Zero:
                 self.memory.save()
             notice = pick_variant(WHATSAPP_DERIVACION_NOTICES if pausa else WHATSAPP_REVIEW_NOTICES,
                                   key, self._last_agent_text(client_id, key))
-            notice_delivery = self._deliver(
+            # En Aprendiz no sale ni este aviso: el caso queda en Atención y avisa al equipo.
+            notice_delivery = {"status": "not_sent", "reason": "aprendiz"} if revision else self._deliver(
                 client_id, key, rec.get("phone") or rec.get("email"),
                 {"channel": channel, "subject": None, "body": notice,
                  "whatsapp_from": to_phone_id, "whatsapp_chat_id": whatsapp_chat_id, "humanize": True},
@@ -3115,7 +3179,7 @@ class Zero:
             if notice_delivery["status"] == "sent":
                 self.memory.add_turn(client_id, key, "agent", notice)
                 self.memory.save()
-            if self.crm:
+            if self.crm and not revision:
                 self.crm.log(client_id, key,
                              "auto_reply_accepted" if notice_delivery["status"] == "sent"
                              else "auto_reply_failed", notice[:140])
@@ -3127,6 +3191,21 @@ class Zero:
             return {"matched": True, "manual_review": True, "intent": "handoff",
                     "company": rec.get("company"),
                     "delivery": notice_delivery, **out}
+        if revision:
+            if intent == "optout" and self.crm:
+                self.crm.block(client_id, key, reason="optout")
+                self.crm.save()
+            oferta = "info" if offer_flow and intent == "info" and not res.get("flow_step") else ""
+            resultado = proponer(reply, intent, oferta="optout" if intent == "optout" else oferta)
+            if res.get("avisar_equipo"):
+                self.memory.add_knowledge_gap(
+                    client_id, f"Seguir con {name_from_profile} {rec.get('phone') or key}", res["avisar_equipo"],
+                    chat_id=handoff_key, contacto=name_from_profile or rec.get("phone") or "",
+                    lead_key=key, tipo="pedido")
+                self._notify_review_group(client_id, key, rec, text, res["avisar_equipo"], to_phone_id,
+                                          from_contact, name_from_profile, avisar_zeroai_sin_destino=True)
+                self.memory.save()
+            return resultado
         self.memory.add_turn(client_id, key, "lead", text)
 
         numbered_key = (("delivery" if res.get("delivery_poll") else res.get("customer_poll"))
@@ -3233,7 +3312,7 @@ class Zero:
                         lead_key=key, tipo="pedido")
                     self._notify_review_group(client_id, key, rec, text, res["avisar_equipo"], to_phone_id,
                                               from_contact, name_from_profile, avisar_zeroai_sin_destino=True)
-                if res.get("owner_alert") == "pool_photo":
+                if client_id == "losetaschile" and res.get("owner_alert") == "pool_photo":
                     from .alerts import notify_owner
                     # Every case is a different customer: no throttle window.
                     alert = notify_owner(

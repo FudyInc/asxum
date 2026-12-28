@@ -12,13 +12,14 @@ import re
 import secrets
 import threading
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
 
-from zero import auth, correo_cliente, cuestionario, meta_oauth, planes, saldo
+from zero import aprendiz, auth, correo_cliente, cuestionario, fabrica, meta_oauth, planes, saldo
 from zero._env import set_env
+from zero.aviso_datos import aviso
 from zero.client_data import client_data
 from zero.client_integrations import (FIELDS, configured, credentials, save_credentials, secret_key,
                                       whatsapp_provider)
@@ -28,7 +29,7 @@ from zero.config import (CORREO_PROVEEDORES, DEFAULT_INBOUND_WHATSAPP_NUMBER, LO
                          ONBOARDING_LOCKED_CLIENTS, PLAN_WHATSAPP_CLIENTES)
 
 router = APIRouter()
-_estado_lock = threading.RLock()     # leer, cambiar y guardar el estado de una vez
+_estado_lock = aprendiz.estado_lock     # leer, cambiar y guardar el estado de una vez
 _accesos_lock = threading.Lock()
 
 
@@ -111,7 +112,8 @@ def _resumen(memory, client: str) -> Dict[str, Any]:
                  "vence": meta.get("token_vence") if con_token else None},
         "instagram": {"formularios": len(meta.get("lead_form_ids") or []) if con_token else 0},
         # Sin número no hay a quién contestarle, diga lo que diga el modo.
-        "encendido": bool(numero) and (perfil.get("response_mode") or "automatic") == "automatic",
+        "response_mode": perfil.get("response_mode") or "automatic",
+        "encendido": bool(numero) and (perfil.get("response_mode") or "automatic") in ("automatic", "aprendiz"),
         "faltan": faltan,
     }
 
@@ -143,6 +145,8 @@ def whatsapp_iniciar(request: Request, client: str):
     vincular el teléfono no puede hacer que empiece a contestarles a todos sus contactos."""
     from zero.whatsapp_web import ensure_client_bridge, start_inbox_worker
     _negocio(request, client, cambia=True)
+    if not aviso(client)["fecha"]:
+        raise HTTPException(409, "Lee y acepta el aviso antes de vincular WhatsApp.")
     if configured(client, "whatsapp"):
         raise HTTPException(409, "Este negocio ya usa la conexión oficial de WhatsApp.")
     with _estado_lock:
@@ -167,6 +171,8 @@ def whatsapp_iniciar(request: Request, client: str):
 def whatsapp_numero(request: Request, client: str):
     """Deja como número del negocio el que se acaba de vincular. Lo dice WhatsApp, no la persona."""
     _negocio(request, client, cambia=True)
+    if not aviso(client)["fecha"]:
+        raise HTTPException(409, "Lee y acepta el aviso antes de vincular WhatsApp.")
     estado = _estado_whatsapp(client)
     numero = estado["account"]
     if estado["state"] != "ready" or not numero or not 8 <= len(numero) <= 15:
@@ -375,6 +381,7 @@ def meta_quitar(request: Request, client: str):
 
 class Encender(BaseModel):
     activo: bool
+    modo: Literal["aprendiz", "automatic"] = "aprendiz"
 
 
 @router.post("/api/conectar/encender")
@@ -386,8 +393,8 @@ def encender(request: Request, client: str, body: Encender):
             raise HTTPException(409, "Para encender tu agente falta " + ", ".join(faltan) + ".")
     with _estado_lock:
         r = _api().set_whatsapp_response_mode(client, _api().ResponseModeBody(
-            response_mode="automatic" if body.activo else "manual"))
-    return {"encendido": body.activo, "chats_en_pausa": r["paused_chats"]}
+            response_mode=body.modo if body.activo else "manual"))
+    return {"encendido": body.activo, "response_mode": r["response_mode"], "chats_en_pausa": r["paused_chats"]}
 
 
 # --- la contraseña propia ---------------------------------------------------------
@@ -440,7 +447,8 @@ def accesos(client: str):
     if client not in memory.clients:
         raise HTTPException(404, _api()._CLIENT_NOT_FOUND)
     return {"client": client, "administrado": _fijo(client), "usuarios": _con_acceso(client),
-            "meta": _resumen(memory, client)["meta"], "saldo": saldo.estado(client), "cobertura": saldo.cobertura(memory)}
+            "meta": _resumen(memory, client)["meta"], "saldo": saldo.estado(client), "cobertura": saldo.cobertura(memory),
+            "plantilla": fabrica.plantilla(memory, client), "plantillas": fabrica.opciones()}
 
 
 class Acceso(BaseModel):
@@ -449,7 +457,7 @@ class Acceso(BaseModel):
 
 
 @router.post("/api/accesos")
-def crear_acceso(client: str, body: Acceso):
+def crear_acceso(request: Request, client: str, body: Acceso):
     """Crea la cuenta del negocio (o le cambia la clave) y lo deja con saldo, que parte en cero.
     La contraseña se muestra esta única vez."""
     memory = _memoria()
@@ -476,7 +484,10 @@ def crear_acceso(client: str, body: Acceso):
                 raise HTTPException(409, "Ese usuario ya existe. Elige otro.")
             saldo.activar(client)
             try:
-                auth.add_user(existentes.get(usuario, usuario), clave, role="cliente", clients=[client])
+                from zero.privacidad import alta
+                with alta(_api().STATE_PATH, client, _usuario(request), usuario, usuario in existentes):
+                    auth.add_user(existentes.get(usuario, usuario), clave, role="cliente",
+                                  clients=[client], inicial=True)
             except BaseException:
                 if nuevo:
                     saldo.desactivar(client)     # sin usuario, el negocio sigue como estaba
@@ -536,6 +547,24 @@ def compartir_meta(request: Request, client: str, body: CuentaCompartida):
     moneda = vista.get("currency")
     return {"meta": _resumen(_memoria(), client)["meta"], "aviso": None if moneda == "CLP" else
             f"La cuenta usa {moneda or 'una moneda desconocida'}: Campañas solo muestra cuentas en pesos chilenos."}
+
+
+class PlantillaFabrica(BaseModel):
+    plantilla: str = Field("", max_length=40)
+
+
+@router.post("/api/accesos/plantilla")
+def asignar_plantilla(request: Request, client: str, body: PlantillaFabrica):
+    """Productos y fórmulas de fábrica para un negocio que revende lo mismo. "" la quita."""
+    _negocio(request, client, cambia=True)
+    with _estado_lock:
+        memory = _memoria()
+        try:
+            fabrica.asignar(memory, client, body.plantilla)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        memory.save()
+    return {"plantilla": fabrica.plantilla(memory, client)}
 
 
 class Recarga(BaseModel):

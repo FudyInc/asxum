@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, getToken } from '../../lib/api'
@@ -10,12 +10,13 @@ const VACIO = { actual: '', nueva: '', repetida: '' }
 
 /* El negocio cambia la contraseña con la que entra. Sus otras sesiones se cierran. */
 export default function CambiarContrasena() {
+  const qc = useQueryClient()
   const [abierto, setAbierto] = useState(false)
   const [f, setF] = useState(VACIO)
   const cerrar = () => { setAbierto(false); setF(VACIO); cambiar.reset() }
   const cambiar = useMutation({
     mutationFn: () => api.cambiarContrasena(f.actual, f.nueva),
-    onSuccess: () => { cerrar(); toast.success('Contraseña cambiada') },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['privacidad'] }); cerrar(); toast.success('Contraseña cambiada') },
   })
   const distintas = f.repetida !== '' && f.nueva !== f.repetida
   const campo = (clave, texto, autoComplete, extra) => (

@@ -60,7 +60,21 @@ async function abrirSesionLocal(d) {
   return d
 }
 
+const enviarDatos = (path, datos) => req(path, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos),
+})
+
 export const api = {
+  avisoDatos: c => req('/api/conectar/aviso?client=' + q(c)),
+  aceptarAviso: (c, version) => enviarDatos('/api/conectar/aviso?client=' + q(c), { version, acepto: true }),
+  mensajesCliente: (c, chat) => req('/api/conectar/reportes/mensajes?client=' + q(c) + '&chat=' + q(chat)),
+  reportar: (c, datos) => enviarDatos('/api/conectar/reportes?client=' + q(c), datos),
+  reportes: c => req('/api/reportes?client=' + q(c)),
+  resolverReporte: (c, id) => req('/api/reportes/' + q(id) + '/resolver?client=' + q(c), { method: 'POST' }),
+  privacidad: client => req(`/api/whatsapp/privacidad?client=${q(client)}`),
+  permisoConversaciones: (client, permitir) => req(`/api/whatsapp/privacidad?client=${q(client)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ permitir }),
+  }),
   health: () => req('/api/health'),
   claudeCredit: () => req('/api/pooledge/claude-credit?client=losetaschile'),
   saveClaudeCredit: (body) => req('/api/pooledge/claude-credit?client=losetaschile', {
@@ -298,10 +312,15 @@ export const api = {
   conectarMetaOpciones: (c) => req('/api/conectar/meta/opciones?client=' + q(c)),
   conectarMetaElegir: (c, body) => req('/api/conectar/meta/elegir?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   conectarMetaQuitar: (c) => req('/api/conectar/meta/quitar?client=' + q(c), { method: 'POST' }),
-  conectarEncender: (c, activo) => req('/api/conectar/encender?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ activo }) }),
+  aprendiz: c => req('/api/conectar/aprendiz?client=' + q(c)),
+  aprendizAccion: (c, ruta, correccion) => req('/api/conectar/aprendiz/' + ruta + '?client=' + q(c), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ correccion }),
+  }),
+  conectarEncender: (c, activo, modo) => req('/api/conectar/encender?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ activo, modo }) }),
   accesos: (c) => req('/api/accesos?client=' + q(c)),
   crearAcceso: (c, usuario, confirmar = false) => req('/api/accesos?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario, confirmar }) }),
   compartirMeta: (c, cuenta) => req('/api/accesos/meta?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cuenta }) }),
+  asignarPlantilla: (c, plantilla) => req('/api/accesos/plantilla?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plantilla }) }),
   quitarAcceso: (c, usuario) => req('/api/accesos/quitar?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario }) }),
   cargarSaldo: (c, body) => req('/api/saldo?client=' + q(c), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   agentsTelemetry: (limit = 40) => req('/api/agents/telemetry?limit=' + limit),

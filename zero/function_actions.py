@@ -250,6 +250,9 @@ def apply_actions(result: Any, fn: Dict[str, Any], crm: Any,
                     "subject": action.get("subject") if kind == "email" else None,
                     "body": body,
                 })
+                if res.get("status") == "not_sent":
+                    reject(action, res.get("error") or "no se envió")
+                    continue
                 detail = f"{res.get('status')}/{res.get('via')}"
             elif kind == "stage":
                 stage = str(action.get("stage") or "").strip()

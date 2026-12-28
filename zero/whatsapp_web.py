@@ -301,8 +301,7 @@ def parse_review_group_message(payload: Dict[str, Any], clients) -> Optional[Dic
     if not client:
         return None
     if not destination.isdigit() or not 8 <= len(destination) <= 15:
-        logging.warning("Mensaje de grupo de revisión de %s ignorado: to_phone_id inválido (%s)",
-                        client, event_id)
+        logging.warning("Mensaje de grupo de revisión de %s ignorado: to_phone_id inválido", client)
         return None
     parsed = {"kind": "review_group", "client": client, "id": event_id, "chat_id": chat_id,
             "text": text, "to_phone_id": destination,
@@ -622,6 +621,12 @@ def bridge_request(path: str, body: Optional[Dict[str, Any]] = None,
         body = {**body, **_guard_event_send(context, body, client_id)}
     with event_phase('send' if outbound else 'bridge_read'):
         result = _bridge_request(path, body, client_id)
+    # También cubre la consulta de estado desde la bandeja de conversaciones.
+    if (path == "/status" and client_id and result.get("qr")
+            and client_id not in config.WHATSAPP_ENGINE["con_respaldo"]):
+        from .aviso_datos import aviso
+        if not aviso(client_id)["fecha"]:
+            result = {**result, "qr": None}
     if guarded and result.get('id') and result.get('ack') != -1:
         context.setdefault('sent_ids', set()).add(str(result['id']))
     return result
@@ -833,6 +838,8 @@ def send_group_text(client_id: str, expected_account: str,
     if not text or not text.strip() or len(text) > 4096:
         raise ValueError("Texto de grupo inválido")
     _verified_account(client_id, expected_account)
+    from .privacidad import destino
+    text = destino(client_id, group_id, text)
     result = bridge_request("/send-group", {"group_id": group_id, "text": text.strip()},
                             client_id=client_id)
     if not result.get("id") or result.get("ack") == -1:
@@ -990,9 +997,12 @@ class WhatsAppWebSender:
                                error="El número conectado no coincide con el asignado al cliente", via=self.name)
         payload = {"to": to, "text": msg["body"],
                    "chat_id": msg.get("whatsapp_chat_id") or ""}
+        if msg.get("expected_last_id") and client_id != "losetaschile":
+            payload.update(expected_last_id=msg["expected_last_id"], expires_at=msg["expires_at"])
         if client_id == "losetaschile" and LOSETASCHILE_WHATSAPP_CATALOG_URL in msg["body"]:
             payload["link_preview"] = False
         cfg = WHATSAPP_HUMAN_DELIVERY
+        sent_ids = []
         if msg.get("humanize") and cfg["enabled"]:
             parts = (agent_bubbles(payload["text"], LOSETASCHILE_AGENT["max_burbujas"])
                      if msg.get("agent_bubbles") else
@@ -1016,16 +1026,21 @@ class WhatsAppWebSender:
                                       error=f"envío parcial: salieron {len(sent_parts)} de "
                                             f"{len(parts)} partes ({failure})")
                     outcome["partial"] = True
+                    if client_id not in config.WHATSAPP_ENGINE["con_respaldo"]:
+                        outcome["partes"] = sent_ids
                     outcome["sent_text"] = "\n\n".join(sent_parts)
                     return outcome
                 if failure:
                     break
                 sent_parts.append(part)
+                sent_ids.append(result["id"])
         else:
             result = bridge_request("/send", payload, client_id=client_id)
         if not result.get("id") or result.get("ack") == -1:
             return _result("whatsapp", to, "error", error="El puente no confirmó la aceptación del mensaje", via=self.name)
         outcome = _result("whatsapp", to, "sent", id=result["id"], via=self.name)
+        if len(sent_ids) > 1 and client_id not in config.WHATSAPP_ENGINE["con_respaldo"]:
+            outcome["partes"] = sent_ids
         outcome["delivery_status"] = "accepted"  # no equivale a entrega al teléfono
         outcome["ack"] = result.get("ack")
         return outcome
