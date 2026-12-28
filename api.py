@@ -1673,24 +1673,16 @@ def _whatsapp_local_model() -> str:
 
 
 def _agents_whatsapp(source=None):
-    """El cerebro que contesta un WhatsApp entrante.
-
-    Desde el 2026-11-08 contesta la NUBE gratis (Groq) con otro modelo de la nube
-    de respaldo, y el local no entra en la cadena: cargar qwen3:14b tumbó el PC dos
-    veces. `WHATSAPP_ENGINE["primary"] = "local"` vuelve al esquema anterior (local
-    adelante, nube detrás), y es también lo que corre si falta la key de la nube.
-
-    Este es el único frente del producto con motor local (ver
-    `config.WHATSAPP_ENGINE`, donde vive la política y el porqué). El resto del
-    sistema sigue usando `_agents_best` / `_agents_autonomous` sin cambios: la
-    jaula es deliberada y no se extiende sin decisión explícita.
-
-    Si el local no responde, contesta el respaldo (la nube gratis y, si la política
-    lo permite, la API paga) y se avisa al celular del dueño: que Ollama se caiga es
-    justo el evento que no debe pasar inadvertido.
-    """
+    """El negocio se conoce al despachar cada mensaje del lote."""
     from zero.config import WHATSAPP_ENGINE
     from zero.backends import FallbackBackend, LocalBackend
+    from zero.motor_whatsapp import ConciergeWhatsApp, MotorWhatsApp
+
+    def preparar(cadena, modo, claude=None):
+        motor = MotorWhatsApp(cadena, claude, _claude_sin_saldo, _warn_whatsapp_claude)
+        agents = build_agents(backend=motor, mock=False, source=source)
+        agents["CONCIERGE"] = ConciergeWhatsApp(backend=motor, source=source)
+        return agents, modo
 
     # WHATSAPP_MODEL cambia solo este canal; LOCAL_MODEL conserva el resto.
     model = _whatsapp_local_model()
@@ -1741,26 +1733,18 @@ def _agents_whatsapp(source=None):
             tail = _whatsapp_cloud_chain(model, url, paid=None) or _NoWhatsAppBackup()
             backend = FallbackBackend(claude, secondary=tail,
                                       on_fallback=_warn_whatsapp_claude)
-            agents = build_agents(backend=backend, mock=False, source=source)
-            agents["CONCIERGE"].prompt_file = "concierge-whatsapp-local.md"
-            return agents, "anthropic"
+            return preparar(backend, "anthropic", claude)
 
     if WHATSAPP_ENGINE.get("primary") in ("cloud", "anthropic") and cloud is not None:
         backend = _whatsapp_cloud_chain(model, url, paid=paid)
-        agents = build_agents(backend=backend, mock=False, source=source)
-        agents["CONCIERGE"].prompt_file = "concierge-whatsapp-local.md"
-        return agents, "cloud"
+        return preparar(backend, "cloud")
 
     # Con respaldo, una respuesta local vacía o sin JSON también cuenta como falla.
     local = LocalBackend(model=model, base_url=url, require_json=secondary is not None)
     if secondary is not None:
         local.timeout = float(WHATSAPP_ENGINE.get("local_timeout_with_backup_s") or 120.0)
     backend = FallbackBackend(local, secondary=secondary, on_fallback=_warn)
-    mode = "local"
-
-    agents = build_agents(backend=backend, mock=False, source=source)
-    agents["CONCIERGE"].prompt_file = "concierge-whatsapp-local.md"
-    return agents, mode
+    return preparar(backend, "local")
 
 
 class _NoWhatsAppBackup:
@@ -1825,15 +1809,17 @@ def _claude_sin_saldo(err: Exception) -> bool:
     return "credit balance" in str(err).lower()
 
 
-def _warn_whatsapp_claude(err: Exception) -> None:
-    """Aviso al dueño cuando Claude no contesta y entra Groq. El saldo agotado va
+def _warn_whatsapp_claude(err: Exception, *, derivar=False) -> None:
+    """Aviso al dueño cuando Claude no contesta. El saldo agotado va
     con su propio `kind`: no puede quedar tapado por el antirrebote de otra falla."""
     from zero.alerts import notify_owner
-    if _claude_sin_saldo(err):
-        notify_owner("ASXUM: se acabó el saldo de Anthropic. WhatsApp sigue "
-                     "contestando con Groq (gratis), con menos calidad. Para volver a "
-                     "Claude, carga saldo en console.anthropic.com/settings/billing.",
-                     kind="whatsapp_claude_sin_saldo")
+    if derivar or _claude_sin_saldo(err):
+        from zero.config import WHATSAPP_SALDO_AGOTADO
+        texto = WHATSAPP_SALDO_AGOTADO if derivar else (
+            "ASXUM: se acabó el saldo de Anthropic. WhatsApp sigue "
+            "contestando con Groq (gratis), con menos calidad. Para volver a "
+            "Claude, carga saldo en console.anthropic.com/settings/billing.")
+        notify_owner(texto, kind="whatsapp_claude_sin_saldo")
         return
     notify_owner(f"ASXUM: Claude no respondió en WhatsApp ({str(err)[:200]}). "
                  f"Contesta Groq (gratis) mientras tanto.",
@@ -4150,6 +4136,8 @@ from api_conectar import router as _conectar_router   # noqa: E402
 from api_aprendiz import router as _aprendiz_router   # noqa: E402
 app.include_router(_conectar_router)
 app.include_router(_aprendiz_router)
+from api_reportes import router as _reportes_router  # noqa: E402
+app.include_router(_reportes_router)
 
 
 @app.on_event("startup")

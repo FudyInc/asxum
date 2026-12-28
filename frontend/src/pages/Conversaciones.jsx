@@ -1,3 +1,4 @@
+import AvisoDatos from '../components/AvisoDatos'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -8,7 +9,7 @@ import './whatsapp.css'
 
 /* La bandeja de WhatsApp para el dueño del negocio: leer, tomar un chat y responder. */
 export default function Conversaciones() {
-  const { client } = useApp()
+  const { client, role } = useApp()
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['whatsapp-readiness', client], queryFn: () => api.whatsappReadiness(client), enabled: !!client,
   })
@@ -19,5 +20,11 @@ export default function Conversaciones() {
       Aquí verás tus chats cuando vincules tu WhatsApp. <Link to="/conectar" className="font-semibold text-gold-deep underline underline-offset-2">Conectarlo ahora</Link>
     </Card>
   )
-  return <div className="wa-page"><WhatsAppInbox client={client} expectedNumber={data.number} responseMode={data.response_mode} atencion={false} /></div>
+  return (
+    <div className="wa-page">
+      {role === 'cliente' && <AvisoDatos key={client} client={client} />}
+      <WhatsAppInbox reportar={role === 'cliente'} client={client} expectedNumber={data.number}
+        responseMode={data.response_mode} atencion={false} />
+    </div>
+  )
 }

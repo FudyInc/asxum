@@ -69,8 +69,15 @@ class Base(unittest.TestCase):
     def memoria(self):
         return api.make_memory(api.STATE_PATH)
 
+    def aceptar_aviso(self, h):
+        url = "/api/conectar/aviso?client=amigo"
+        version = self.http.get(url, headers=h).json()["version"]
+        r = self.http.post(url, headers=h, json={"version": version, "acepto": True})
+        self.assertEqual(r.status_code, 200, r.text)
+
     def listo(self, h):
         """WhatsApp vinculado y ficha escrita."""
+        self.aceptar_aviso(h)
         self.http.post("/api/conectar/whatsapp/iniciar?client=amigo", headers=h)
         self.puente.return_value = {"state": "ready", "qr": None, "account": NUMERO}
         self.http.post("/api/conectar/whatsapp/numero?client=amigo", headers=h)
@@ -247,6 +254,7 @@ class ContrasenaTest(Base):
 class WhatsAppTest(Base):
     def test_iniciar_asigna_puerto_propio_y_deja_el_agente_apagado(self):
         h = self.cliente()
+        self.aceptar_aviso(h)
         r = self.http.post("/api/conectar/whatsapp/iniciar?client=amigo", headers=h)
         self.assertEqual((r.status_code, r.json()["state"]), (200, "scan_qr"))
         puertos = json.loads(os.environ["WHATSAPP_WEB_CLIENT_PORTS"])
@@ -261,13 +269,16 @@ class WhatsAppTest(Base):
 
     def test_no_pasa_del_maximo_de_puentes(self):
         os.environ["WHATSAPP_WEB_CLIENT_PORTS"] = json.dumps({f"c{i}": 9000 + i for i in range(6)})
-        r = self.http.post("/api/conectar/whatsapp/iniciar?client=amigo", headers=self.cliente())
+        h = self.cliente()
+        self.aceptar_aviso(h)
+        r = self.http.post("/api/conectar/whatsapp/iniciar?client=amigo", headers=h)
         self.assertEqual(r.status_code, 503)
         self.assertEqual(whatsapp_provider("amigo"), "meta")
 
     def test_el_numero_lo_dice_whatsapp_y_no_puede_ser_de_otro(self):
         h = self.cliente()
         url = "/api/conectar/whatsapp/numero?client=amigo"
+        self.aceptar_aviso(h)
         self.http.post("/api/conectar/whatsapp/iniciar?client=amigo", headers=h)
         self.assertEqual(self.http.post(url, headers=h).status_code, 409)      # aún sin escanear
         self.puente.return_value = {"state": "ready", "account": NUMERO}
