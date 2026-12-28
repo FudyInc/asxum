@@ -19,6 +19,7 @@ export default function ConversationThread({ client, leadKey, limit = 100 }) {
     queryKey: ['conversation', client, leadKey, limit],
     queryFn: () => api.conversation(client, leadKey, limit),
     enabled: !!client && !!leadKey,
+    retry: (intentos, err) => err.status !== 403 && intentos < 2,
   })
 
   if (isLoading) {
@@ -30,6 +31,7 @@ export default function ConversationThread({ client, leadKey, limit = 100 }) {
       </div>
     )
   }
+  if (isError && error?.status === 403) return <p className="text-sm text-zinc-500 py-3">{error.message}</p>
   if (isError) {
     return (
       <div className="text-sm text-rose-600 py-3">

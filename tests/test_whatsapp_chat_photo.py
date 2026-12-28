@@ -100,6 +100,8 @@ class FotosDelChatTest(unittest.TestCase):
                 {"alfa": self.alfa.puerto, "beta": self.beta.puerto})}, clear=True))
         import api
         self.api = api
+        # Aquí probamos el transporte una vez autorizado el soporte.
+        self.enterContext(patch("zero.privacidad.consultar", return_value={"activo": True}))
         memoria = self.enterContext(patch.object(api, "make_memory")).return_value
         memoria.get_client_agent_profile.side_effect = (
             lambda c: {"whatsapp_number": CUENTAS.get(c, "")})

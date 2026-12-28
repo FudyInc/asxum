@@ -81,7 +81,7 @@ def marcar(motivo: str, desde: Optional[str] = None, notificar: bool = True) -> 
     if notificar:
         try:
             from .alerts import notify_owner
-            notify_owner(f"Estado retenido en local desde {desde}: {str(motivo)[:120]}. "
+            notify_owner(f"Estado retenido en local desde {desde}. "
                          f"Correr {ESTADO_RECONCILIAR_COMANDO}", kind="estado_retenido")
         except Exception as e:   # noqa: BLE001 — avisar nunca debe tumbar al que avisa
             print(f"[zero] no pude avisar del estado retenido ({e})", file=sys.stderr)

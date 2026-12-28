@@ -301,8 +301,7 @@ def parse_review_group_message(payload: Dict[str, Any], clients) -> Optional[Dic
     if not client:
         return None
     if not destination.isdigit() or not 8 <= len(destination) <= 15:
-        logging.warning("Mensaje de grupo de revisión de %s ignorado: to_phone_id inválido (%s)",
-                        client, event_id)
+        logging.warning("Mensaje de grupo de revisión de %s ignorado: to_phone_id inválido", client)
         return None
     parsed = {"kind": "review_group", "client": client, "id": event_id, "chat_id": chat_id,
             "text": text, "to_phone_id": destination,
@@ -839,6 +838,8 @@ def send_group_text(client_id: str, expected_account: str,
     if not text or not text.strip() or len(text) > 4096:
         raise ValueError("Texto de grupo inválido")
     _verified_account(client_id, expected_account)
+    from .privacidad import destino
+    text = destino(client_id, group_id, text)
     result = bridge_request("/send-group", {"group_id": group_id, "text": text.strip()},
                             client_id=client_id)
     if not result.get("id") or result.get("ack") == -1:

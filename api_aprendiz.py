@@ -2,6 +2,7 @@
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+import api_privacidad
 from api_conectar import _api, _negocio
 from zero import aprendiz, config
 
@@ -10,6 +11,7 @@ router = APIRouter(prefix="/api/conectar/aprendiz")
 
 def _autorizar(request, client):
     memory = _negocio(request, client)
+    api_privacidad.exigir(request, client)      # las propuestas y ejemplos llevan mensajes de sus clientes
     if client == "losetaschile":
         raise HTTPException(409, "Aprendiz no está disponible para este negocio.")
     return memory

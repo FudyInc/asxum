@@ -2071,9 +2071,22 @@ AVISO_DATOS = {
         "El agente usa los mensajes, el historial del chat, el nombre y número del contacto "
         "y la información de tu negocio. ASXUM y Claude (Anthropic) procesan los mensajes "
         "para responder. Si corriges una respuesta, esa corrección se guarda para guiar a tu "
-        "agente, solo en tu negocio. Puedes verla y borrarla.\n\n"
+        "agente, solo en tu negocio. Puedes verla y borrarla. El panel no muestra tus chats al equipo "
+        "de ASXUM salvo que tú lo autorices, por un plazo limitado y con registro.\n\n"
         "La conexión usa WhatsApp Web. No es la vía oficial de Meta y existe el riesgo "
         "de que WhatsApp restrinja tu número. El servicio depende de un equipo que puede "
         "tener cortes. En esos momentos el agente podría dejar de responder."
     ),
 }
+
+# Privacidad del panel. El permiso de soporte no amplía los roles del equipo.
+PRIVACIDAD_PROPIOS = frozenset({"losetaschile", "zeroai"})
+PRIVACIDAD_DIAS = 14
+PRIVACIDAD_AGRUPAR_MINUTOS = 15
+PRIVACIDAD_REGISTROS = 100
+PRIVACIDAD_DENEGADA = "Este negocio no ha autorizado a ASXUM a revisar sus conversaciones. Puede hacerlo en Conectar."
+PRIVACIDAD_CLAVE = "Cambia tu contraseña inicial antes de permitir la revisión."
+PRIVACIDAD_AVISO = "{empresa} tiene una conversación pendiente de atención. {problema}"
+PRIVACIDAD_HOJA = "Prospectos"
+PRIVACIDAD_PROSPECCION = ("duckduckgo", "prospector", "outbound", "mock_discovery")
+PRIVACIDAD_MOTIVOS_SEGUROS = {"El agente no pudo redactar una respuesta", "Sin saldo en Anthropic"}

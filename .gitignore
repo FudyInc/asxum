@@ -76,3 +76,4 @@ saldo-conversaciones.sqlite3*
 /.runtime/salud-estado.json*
 /.runtime/prueba-calidad/
 aprendiz.sqlite3*
+privacidad.sqlite3*

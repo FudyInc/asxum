@@ -12,7 +12,7 @@ from .whatsapp_web import _client_ports, bridge_request
 
 NO_URGENTE = "[no urgente] "
 PREFIJO_CLIENTE = "Cliente "
-_MOTIVOS_MOTOR = {"El agente no pudo redactar una respuesta", "Sin saldo en Anthropic"}
+_MOTIVOS_MOTOR = config.PRIVACIDAD_MOTIVOS_SEGUROS
 
 
 def aviso_cliente(memory, cliente, problema):

@@ -71,6 +71,10 @@ export const api = {
   reportar: (c, datos) => enviarDatos('/api/conectar/reportes?client=' + q(c), datos),
   reportes: c => req('/api/reportes?client=' + q(c)),
   resolverReporte: (c, id) => req('/api/reportes/' + q(id) + '/resolver?client=' + q(c), { method: 'POST' }),
+  privacidad: client => req(`/api/whatsapp/privacidad?client=${q(client)}`),
+  permisoConversaciones: (client, permitir) => req(`/api/whatsapp/privacidad?client=${q(client)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ permitir }),
+  }),
   health: () => req('/api/health'),
   claudeCredit: () => req('/api/pooledge/claude-credit?client=losetaschile'),
   saveClaudeCredit: (body) => req('/api/pooledge/claude-credit?client=losetaschile', {

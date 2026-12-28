@@ -457,7 +457,7 @@ class Acceso(BaseModel):
 
 
 @router.post("/api/accesos")
-def crear_acceso(client: str, body: Acceso):
+def crear_acceso(request: Request, client: str, body: Acceso):
     """Crea la cuenta del negocio (o le cambia la clave) y lo deja con saldo, que parte en cero.
     La contraseña se muestra esta única vez."""
     memory = _memoria()
@@ -484,7 +484,10 @@ def crear_acceso(client: str, body: Acceso):
                 raise HTTPException(409, "Ese usuario ya existe. Elige otro.")
             saldo.activar(client)
             try:
-                auth.add_user(existentes.get(usuario, usuario), clave, role="cliente", clients=[client])
+                from zero.privacidad import alta
+                with alta(_api().STATE_PATH, client, _usuario(request), usuario, usuario in existentes):
+                    auth.add_user(existentes.get(usuario, usuario), clave, role="cliente",
+                                  clients=[client], inicial=True)
             except BaseException:
                 if nuevo:
                     saldo.desactivar(client)     # sin usuario, el negocio sigue como estaba

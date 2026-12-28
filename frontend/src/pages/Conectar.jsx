@@ -15,6 +15,7 @@ import AgentTester from '../components/AgentTester'
 import CuestionarioAgente from '../components/onboarding/CuestionarioAgente'
 import EntradaUnica from '../components/onboarding/EntradaUnica'
 import Aprendiz from '../components/conectar/Aprendiz'
+import { AvisoPrivacidad, PermisoConversaciones, usePrivacidad } from '../components/Privacidad'
 import CambiarContrasena from '../components/conectar/CambiarContrasena'
 import { CanalCorreo, CanalesMeta, CanalWhatsapp } from '../components/conectar/Canales'
 import { Button, Card, pageState, SectionTitle, Skeleton } from '../components/ui'
@@ -28,6 +29,7 @@ export default function Conectar() {
   const clientLabel = useClientLabel()
   const qc = useQueryClient()
   useRetornoMeta(setClient, qc)
+  const privacidad = usePrivacidad(client, role !== 'cliente')   // las propuestas llevan mensajes de clientes
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['conectar', client], queryFn: () => api.conectar(client), enabled: !!client,
   })
@@ -48,7 +50,9 @@ export default function Conectar() {
           } : undefined} />
       </motion.div>
 
-      {client !== 'losetaschile' && <Aprendiz key={client} client={client} activo={data.response_mode === 'aprendiz'} />}
+      {client !== 'losetaschile' && (role === 'cliente' || privacidad.visible
+        ? <Aprendiz key={client} client={client} activo={data.response_mode === 'aprendiz'} />
+        : data.response_mode === 'aprendiz' && <AvisoPrivacidad consulta={privacidad} />)}
       {administrado && <Card className="p-5 text-sm text-zinc-600">Este negocio lo administra el equipo de ASXUM: aquí solo se ve su estado.</Card>}
 
       <section className="workspace-section">
@@ -88,7 +92,10 @@ export default function Conectar() {
         </>
       )}
       {role === 'admin' && !administrado && <Reportes key={client} client={client} />}
-      {role === 'cliente' && <CambiarContrasena />}
+      {role === 'cliente' && <>
+        <CambiarContrasena />
+        <PermisoConversaciones key={client} client={client} />
+      </>}
     </motion.div>
   )
 }
