@@ -990,6 +990,8 @@ class WhatsAppWebSender:
                                error="El número conectado no coincide con el asignado al cliente", via=self.name)
         payload = {"to": to, "text": msg["body"],
                    "chat_id": msg.get("whatsapp_chat_id") or ""}
+        if msg.get("expected_last_id") and client_id != "losetaschile":
+            payload.update(expected_last_id=msg["expected_last_id"], expires_at=msg["expires_at"])
         if client_id == "losetaschile" and LOSETASCHILE_WHATSAPP_CATALOG_URL in msg["body"]:
             payload["link_preview"] = False
         cfg = WHATSAPP_HUMAN_DELIVERY

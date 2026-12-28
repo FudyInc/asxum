@@ -21,7 +21,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import consumo, cuestionario, planes
+from . import aprendiz, consumo, cuestionario, planes
 from .backends import MotorCaido
 from .config import (CUESTIONARIO_MOTIVO_DERIVAR, CUESTIONARIO_MOTIVO_PASAR, LOSETASCHILE_AGENT, LOSETASCHILE_FACTORY_GROUP_ID, PRESUPUESTO_ACUSE_CLIENTE, REVIEW_GROUP_NOTICE_ASK_CHARS,
                      REVIEW_GROUP_NOTICE_DEBOUNCE_HOURS, REVIEW_GROUP_NOTICE_NO_NAME,
@@ -2072,6 +2072,8 @@ class Zero:
                   "quote": quote or {}, "greeting": greeting},
             constraints=Constraints(channels=[channel]),
         )
+        aprendiz.guiar(task)
+        instructions = task.instructions
         # En modo «precios» el modelo puede citar montos que están tal cual en los datos del
         # negocio (precio unitario del catálogo, despacho de la ficha): no son inventados. Sin
         # esto `check_reply` rechazaba cualquier cifra y la respuesta terminaba vacía (ensayo
@@ -2380,6 +2382,18 @@ class Zero:
         profile = self.memory.get_client_agent_profile(client_id)
         response_mode = profile.get("response_mode") or "automatic"
         handoff = self.memory.get_whatsapp_handoff(client_id, handoff_key) if channel == "whatsapp" else None
+        revision = (channel == "whatsapp" and response_mode == "aprendiz" and client_id != "losetaschile")
+        propuesta = aprendiz.iniciar(client_id, handoff_key) if revision else None
+
+        def proponer(body, intent, *, contar=True, oferta=""):
+            vigente = aprendiz.proponer(
+                self.memory, client_id, propuesta, key, rec.get("phone") or from_contact,
+                to_phone_id, whatsapp_chat_id, whatsapp_message_id, text, body,
+                contar=contar, oferta=oferta)
+            return {"matched": True, "manual_review": True, "intent": intent, "reply": "",
+                    "company": rec.get("company"), "delivery": {"status": "not_sent",
+                    "reason": "aprendiz" if vigente else "reemplazada"}, **out}
+
         if response_mode == "manual" or handoff:
             if channel == "whatsapp" and client_id == "losetaschile":
                 history = without_choice_slips(current_order(self.memory.get_conversation(client_id, key)))
@@ -2557,6 +2571,8 @@ class Zero:
                      pending=self.memory.lead_notes(client_id, key).get("budget_review"),
                      data=client_data(self.memory, client_id))))):
             body = build_info_summary(self.memory.get_client_icp(client_id), rec)
+            if revision:
+                return proponer(body, "fulfill", contar=False, oferta="fulfill")
             out_channel, to = pick_channel(text, rec, default_channel=channel)
             if live_messages is not None:
                 try:
@@ -2628,8 +2644,11 @@ class Zero:
                      LOSETASCHILE_AGENT.get("modo") == "conduce")
         # Plan del agente (zero/planes.py): cupo mensual y tope diario antes de llamar al modelo.
         # PoolEdge (agent_led) revisa su propio tope dentro de losetas_agent.
-        blocked_reason = (planes.admitir(self.memory, client_id, key, controlar_tope=not agent_led)
-                          if channel == "whatsapp" else None)
+        if revision:
+            blocked_reason = aprendiz.admitir(self.memory, client_id, key)
+        else:
+            blocked_reason = (planes.admitir(self.memory, client_id, key, controlar_tope=not agent_led)
+                              if channel == "whatsapp" else None)
         if agent_led and not blocked_reason:
             from .losetas_agent import responder as agent_reply
             res = agent_reply(
@@ -2689,6 +2708,9 @@ class Zero:
             if uso_plan is not None:
                 self.memory.clients.setdefault(client_id, {})["uso_whatsapp"] = uso_plan
             fresh_profile = self.memory.get_client_agent_profile(client_id)
+            if (not revision and client_id != "losetaschile" and
+                    fresh_profile.get("response_mode") == "aprendiz"):
+                return hold_for_whatsapp_review("Cambió el modo durante la redacción.")
             if fresh_profile.get("response_mode") == "manual" or \
                     fresh_memory.get_whatsapp_handoff(client_id, handoff_key):
                 return hold_for_whatsapp_review("El equipo tomó el chat durante la redacción.")
@@ -2930,7 +2952,8 @@ class Zero:
             # Presupuesto genérico: el borrador va al grupo del dueño, nunca al cliente. Al
             # cliente solo el acuse, y solo si el borrador llegó al grupo; si no, Atención.
             from . import presupuestos
-            self.memory.add_turn(client_id, key, "lead", text)
+            if not revision:
+                self.memory.add_turn(client_id, key, "lead", text)
             review = presupuestos.enviar_a_revision(
                 self.memory, client_id, res["presupuesto"], lead_key=key,
                 nombre=name_from_profile or rec.get("name") or "",
@@ -2938,6 +2961,8 @@ class Zero:
                 to_phone_id=to_phone_id or "", emitido=review_today().isoformat())
             customer_ack = None
             if review["status"] == "error":
+                if revision:
+                    self.memory.add_turn(client_id, key, "lead", text)
                 self.memory.add_knowledge_gap(
                     client_id, text, review["motivo"], chat_id=whatsapp_chat_id or key,
                     contacto=rec.get("name") or rec.get("phone") or "", lead_key=key, tipo="pedido")
@@ -2945,6 +2970,8 @@ class Zero:
                 # El borrador y su firma quedan en disco ANTES del acuse: si el acuse se cae,
                 # el reintento no repite el borrador en el grupo y el PR 3 lo encuentra.
                 self.memory.save()
+                if revision:
+                    return proponer(PRESUPUESTO_ACUSE_CLIENTE, "pricing", contar=False)
                 try:
                     customer_ack = self._deliver(
                         client_id, key, rec.get("phone") or from_contact,
@@ -3049,7 +3076,7 @@ class Zero:
             reply = _OLD_BRAND.sub("PoolEdge", reply)
             if not agent_led:  # el agente ya escribe en párrafos; partirlo por frases lo desordena
                 reply = format_whatsapp_reply(reply)
-        not_known = (not agent_led and client_id == "losetaschile" and channel == "whatsapp" and
+        not_known = (not agent_led and (client_id == "losetaschile" or revision) and channel == "whatsapp" and
                      intent != "handoff" and not res.get("flow_step") and
                      _admits_not_knowing(reply))
         generic_notice = (client_data(self.memory, client_id).rules()["silent_review"] and channel == "whatsapp" and
@@ -3127,6 +3154,21 @@ class Zero:
             return {"matched": True, "manual_review": True, "intent": "handoff",
                     "company": rec.get("company"),
                     "delivery": notice_delivery, **out}
+        if revision:
+            if intent == "optout" and self.crm:
+                self.crm.block(client_id, key, reason="optout")
+                self.crm.save()
+            oferta = "info" if offer_flow and intent == "info" and not res.get("flow_step") else ""
+            resultado = proponer(reply, intent, oferta="optout" if intent == "optout" else oferta)
+            if res.get("avisar_equipo"):
+                self.memory.add_knowledge_gap(
+                    client_id, f"Seguir con {name_from_profile} {rec.get('phone') or key}", res["avisar_equipo"],
+                    chat_id=handoff_key, contacto=name_from_profile or rec.get("phone") or "",
+                    lead_key=key, tipo="pedido")
+                self._notify_review_group(client_id, key, rec, text, res["avisar_equipo"], to_phone_id,
+                                          from_contact, name_from_profile, avisar_zeroai_sin_destino=True)
+                self.memory.save()
+            return resultado
         self.memory.add_turn(client_id, key, "lead", text)
 
         numbered_key = (("delivery" if res.get("delivery_poll") else res.get("customer_poll"))

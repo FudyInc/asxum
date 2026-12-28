@@ -23,7 +23,7 @@ export default function AgentTab({
     <div className="wa-tab-body">
       <div className="wa-config-grid grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(340px,.85fr)] gap-5 items-start">
         <div className="space-y-4">
-          <ResponseModesCard form={form} profileQ={profileQ} />
+          <ResponseModesCard client={client} form={form} profileQ={profileQ} />
           <div id="wa-ficha"><KnowledgeCard client={client} knowledgeQ={knowledgeQ} /></div>
         </div>
         <div className="xl:sticky xl:top-24 space-y-4">
@@ -118,7 +118,7 @@ const selectClass = 'w-full py-2.5'
 // field-sizing-fixed: el Textarea del pack crece con el contenido e ignoraría `rows`.
 const areaClass = 'field-sizing-fixed text-sm resize-y'
 
-function ResponseModesCard({ form, profileQ }) {
+function ResponseModesCard({ client, form, profileQ }) {
   const { profile, set } = form
   return (
     <Card className="wa-panel p-5 sm:p-6">
@@ -130,6 +130,7 @@ function ResponseModesCard({ form, profileQ }) {
           <Select value={profileQ.data ? profile.response_mode : ''} disabled={!profileQ.data} onChange={set('response_mode')} className={selectClass}>
             {!profileQ.data && <option value="">{profileQ.isError ? 'Sin dato' : 'Cargando…'}</option>}
             <option value="manual">Yo respondo desde la bandeja de WhatsApp</option>
+            {client !== 'losetaschile' && <option value="aprendiz">Aprendiz. Apruebo las respuestas en Conectar</option>}
             <option value="automatic">El agente responde automáticamente</option>
           </Select>
           <p className="text-[11px] text-zinc-500 mt-1">Usa revisión manual hasta probar la ficha.</p>

@@ -51,7 +51,7 @@ export default function ChatList({ chats = EMPTY, selectedId, onSelect, attentio
     return chats.flatMap(chat => {
       const name = chatLabel(chat)
       const state = chatStatus(chat, responseMode, attentionIds.has(chat.id))
-      if (filter !== 'all' && state !== filter) return []
+      if (filter !== 'all' && (state === 'aprendiz' ? 'agent' : state) !== filter) return []
       if (term && !searchable(name + ' ' + (chat.lastMessage || '') + ' ' + String(chat.id || '').split('@')[0]).includes(term)) return []
       return [{ chat, name, state }]
     })

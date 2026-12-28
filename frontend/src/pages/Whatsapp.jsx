@@ -159,7 +159,7 @@ export default function Whatsapp() {
             <p>Conversaciones, agente y pruebas en un solo lugar.</p>
             <div className="wa-hero-meta">
               <span className="wa-meta-pill"><span className={'wa-status-dot ' + (connected ? 'is-ready' : '')} />{connected ? 'Canal configurado' : 'Conexión pendiente'}</span>
-              <span className="wa-meta-pill"><SlidersHorizontal size={13} /> {!readinessQ.data ? (readinessQ.isError ? 'Modo sin comprobar' : 'Consultando modo…') : readinessQ.data.response_mode === 'manual' ? 'Atención manual' : 'Respuesta automática'}</span>
+              <span className="wa-meta-pill"><SlidersHorizontal size={13} /> {!readinessQ.data ? (readinessQ.isError ? 'Modo sin comprobar' : 'Consultando modo…') : readinessQ.data.response_mode === 'manual' ? 'Atención manual' : readinessQ.data.response_mode === 'aprendiz' ? 'Aprendiz' : 'Respuesta automática'}</span>
               {engine?.model && <span className="wa-meta-pill"><Cpu size={13} /> {engine.model}</span>}
             </div>
           </div>
@@ -278,7 +278,7 @@ function ConnectMetaBanner() {
    puente). Encender pide confirmación, porque pausa los chats atendidos a mano. */
 function MasterSwitch({ client, mode, loading }) {
   const qc = useQueryClient()
-  const on = mode === 'automatic'
+  const on = mode === 'automatic' || mode === 'aprendiz'
   const flip = useMutation({
     mutationFn: (next) => api.setResponseMode(client, next),
     onSuccess: (d) => {

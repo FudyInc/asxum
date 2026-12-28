@@ -12,12 +12,12 @@ import re
 import secrets
 import threading
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
 
-from zero import auth, correo_cliente, cuestionario, meta_oauth, planes, saldo
+from zero import aprendiz, auth, correo_cliente, cuestionario, meta_oauth, planes, saldo
 from zero._env import set_env
 from zero.client_data import client_data
 from zero.client_integrations import (FIELDS, configured, credentials, save_credentials, secret_key,
@@ -28,7 +28,7 @@ from zero.config import (CORREO_PROVEEDORES, DEFAULT_INBOUND_WHATSAPP_NUMBER, LO
                          ONBOARDING_LOCKED_CLIENTS, PLAN_WHATSAPP_CLIENTES)
 
 router = APIRouter()
-_estado_lock = threading.RLock()     # leer, cambiar y guardar el estado de una vez
+_estado_lock = aprendiz.estado_lock     # leer, cambiar y guardar el estado de una vez
 _accesos_lock = threading.Lock()
 
 
@@ -111,7 +111,8 @@ def _resumen(memory, client: str) -> Dict[str, Any]:
                  "vence": meta.get("token_vence") if con_token else None},
         "instagram": {"formularios": len(meta.get("lead_form_ids") or []) if con_token else 0},
         # Sin número no hay a quién contestarle, diga lo que diga el modo.
-        "encendido": bool(numero) and (perfil.get("response_mode") or "automatic") == "automatic",
+        "response_mode": perfil.get("response_mode") or "automatic",
+        "encendido": bool(numero) and (perfil.get("response_mode") or "automatic") in ("automatic", "aprendiz"),
         "faltan": faltan,
     }
 
@@ -375,6 +376,7 @@ def meta_quitar(request: Request, client: str):
 
 class Encender(BaseModel):
     activo: bool
+    modo: Literal["aprendiz", "automatic"] = "aprendiz"
 
 
 @router.post("/api/conectar/encender")
@@ -386,8 +388,8 @@ def encender(request: Request, client: str, body: Encender):
             raise HTTPException(409, "Para encender tu agente falta " + ", ".join(faltan) + ".")
     with _estado_lock:
         r = _api().set_whatsapp_response_mode(client, _api().ResponseModeBody(
-            response_mode="automatic" if body.activo else "manual"))
-    return {"encendido": body.activo, "chats_en_pausa": r["paused_chats"]}
+            response_mode=body.modo if body.activo else "manual"))
+    return {"encendido": body.activo, "response_mode": r["response_mode"], "chats_en_pausa": r["paused_chats"]}
 
 
 # --- la contraseña propia ---------------------------------------------------------

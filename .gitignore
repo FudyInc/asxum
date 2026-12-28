@@ -75,3 +75,4 @@ saldo-conversaciones.sqlite3*
 # Estado de la vigilancia de infraestructura (revisar-salud.py): dato local.
 /.runtime/salud-estado.json*
 /.runtime/prueba-calidad/
+aprendiz.sqlite3*
