@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, SecretStr
 
 from zero import auth, correo_cliente, cuestionario, meta_oauth, planes, saldo
 from zero._env import set_env
+from zero.aviso_datos import aviso
 from zero.client_data import client_data
 from zero.client_integrations import (FIELDS, configured, credentials, save_credentials, secret_key,
                                       whatsapp_provider)
@@ -143,6 +144,8 @@ def whatsapp_iniciar(request: Request, client: str):
     vincular el teléfono no puede hacer que empiece a contestarles a todos sus contactos."""
     from zero.whatsapp_web import ensure_client_bridge, start_inbox_worker
     _negocio(request, client, cambia=True)
+    if not aviso(client)["fecha"]:
+        raise HTTPException(409, "Lee y acepta el aviso antes de vincular WhatsApp.")
     if configured(client, "whatsapp"):
         raise HTTPException(409, "Este negocio ya usa la conexión oficial de WhatsApp.")
     with _estado_lock:
@@ -167,6 +170,8 @@ def whatsapp_iniciar(request: Request, client: str):
 def whatsapp_numero(request: Request, client: str):
     """Deja como número del negocio el que se acaba de vincular. Lo dice WhatsApp, no la persona."""
     _negocio(request, client, cambia=True)
+    if not aviso(client)["fecha"]:
+        raise HTTPException(409, "Lee y acepta el aviso antes de vincular WhatsApp.")
     estado = _estado_whatsapp(client)
     numero = estado["account"]
     if estado["state"] != "ready" or not numero or not 8 <= len(numero) <= 15:

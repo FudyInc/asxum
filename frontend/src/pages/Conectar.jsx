@@ -1,3 +1,5 @@
+import AvisoDatos from '../components/AvisoDatos'
+import { Reportes } from '../components/Reportes'
 import { useEffect, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -50,7 +52,11 @@ export default function Conectar() {
       <section className="workspace-section">
         <WorkspaceSectionHeading eyebrow="Paso 1" title="Conecta tus canales" description="WhatsApp es el único necesario. Los demás los puedes sumar después." />
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-          <CanalWhatsapp key={`whatsapp-${client}`} client={client} bloqueado={administrado} onCambio={refrescar} />
+          {administrado ? <CanalWhatsapp client={client} bloqueado onCambio={refrescar} /> : (
+            <AvisoDatos key={client} client={client}>
+              <CanalWhatsapp client={client} onCambio={refrescar} />
+            </AvisoDatos>
+          )}
           <CanalCorreo key={`correo-${client}`} client={client} correo={data.correo} bloqueado={administrado} onCambio={refrescar} />
           <CanalesMeta key={`meta-${client}`} client={client} meta={data.meta} instagram={data.instagram} bloqueado={administrado} onCambio={refrescar} />
         </div>
@@ -79,6 +85,7 @@ export default function Conectar() {
           </section>
         </>
       )}
+      {role === 'admin' && !administrado && <Reportes key={client} client={client} />}
       {role === 'cliente' && <CambiarContrasena />}
     </motion.div>
   )

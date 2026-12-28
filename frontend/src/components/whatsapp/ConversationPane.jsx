@@ -41,7 +41,7 @@ function Tail({ outgoing }) {
   </svg>
 }
 
-function MessageBubble({ message, sender, date, first, loadPhoto }) {
+function MessageBubble({ reportar, message, sender, date, first, loadPhoto }) {
   const outgoing = Boolean(message.fromMe)
   const type = message.type
   const isAttachment = type && type !== 'chat'
@@ -70,6 +70,7 @@ function MessageBubble({ message, sender, date, first, loadPhoto }) {
           {/* Hueco para que la hora no pise la última línea, como en WhatsApp. */}
           {(date || status) && <span aria-hidden="true" className={'inline-block ' + (outgoing ? 'w-[68px]' : 'w-[46px]')} />}
         </p>}
+        {outgoing && message.reportable && reportar?.(message.id)}
         {isAttachment && !showBody && (date || status) && <span aria-hidden="true" className="block h-3" />}
         {(date || status) && <span className={'absolute right-2 bottom-1 flex items-center gap-1 text-[11px] leading-none tabular-nums ' + (outgoing ? 'text-(--wa-meta-out)' : 'text-(--wa-meta)')}>
           {date && <time dateTime={date.toISOString()}>{timeFormat.format(date)}</time>}
@@ -82,7 +83,7 @@ function MessageBubble({ message, sender, date, first, loadPhoto }) {
   )
 }
 
-function History({ messages, senderById, emptyReason, loadPhoto }) {
+function History({ reportar, messages, senderById, emptyReason, loadPhoto }) {
   const scroller = useRef(null)
   const content = useRef(null)
   const following = useRef(true)
@@ -132,7 +133,7 @@ function History({ messages, senderById, emptyReason, loadPhoto }) {
               {startsDay && <div className="my-2 flex justify-center">
                 <span className="rounded-lg bg-(--wa-day) px-3 py-1.5 text-xs text-(--wa-meta) shadow-(--wa-shadow)">{day}</span>
               </div>}
-              <MessageBubble message={message} sender={senderById?.[message.id]} date={date} loadPhoto={loadPhoto}
+              <MessageBubble reportar={reportar} message={message} sender={senderById?.[message.id]} date={date} loadPhoto={loadPhoto}
                 first={startsDay || startsGroup(message, messages[index - 1])} />
             </Fragment>
           })}
@@ -146,7 +147,7 @@ function History({ messages, senderById, emptyReason, loadPhoto }) {
   )
 }
 
-export default function ConversationPane({ chat, messages = [], handoff = chat?.handoff, responseMode, attention,
+export default function ConversationPane({ reportar, chat, messages = [], handoff = chat?.handoff, responseMode, attention,
   senderById, loadPhoto, onTake, onRelease, actionDisabledReason, emptyReason, children }) {
   if (!chat) return (
     <section aria-label="Conversación" className="flex h-full min-h-0 flex-col items-center justify-center gap-3 border-b-[6px] border-(--wa-send) bg-(--wa-bar) p-6 text-center text-[var(--text)]">
@@ -177,7 +178,7 @@ export default function ConversationPane({ chat, messages = [], handoff = chat?.
         </Button>}
         {actionDisabledReason && <p className="w-full text-xs text-(--wa-meta)">{actionDisabledReason}</p>}
       </header>
-      <History key={chat.id} messages={messages} senderById={senderById} loadPhoto={loadPhoto} emptyReason={emptyReason} />
+      <History reportar={reportar} key={chat.id} messages={messages} senderById={senderById} loadPhoto={loadPhoto} emptyReason={emptyReason} />
       {children}
     </section>
   )

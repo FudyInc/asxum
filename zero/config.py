@@ -1202,25 +1202,10 @@ CAMPAIGN_REVIEW_CLEAR_Z = 2.0           # desde aquí una diferencia de costo se
 CAMPAIGN_REVIEW_MIN_SEGMENT_SHARE = 0.01  # segmentos con menos de este gasto se omiten
 CAMPAIGN_REVIEW_MIN_CONVERSATIONS = 10  # con menos, la pieza o el segmento son «pocos datos»
 
-# --- Motor de WhatsApp (actualizado 2026-10-08) -------------------------------
-# QUÉ CEREBRO contesta un WhatsApp entrante. Es el único frente del producto que
-# corre con modelo LOCAL a propósito; el resto (dashboard, scheduler, funciones)
-# no cambia de motor por esto.
-#
-# El porqué: WhatsApp es conversación de alto volumen y baja dificultad —
-# responder dudas de un lead con la ficha del vendor delante. Un modelo local
-# lo hace bien y su costo marginal es CERO, mientras que la API paga cobra por
-# cada mensaje de cada lead, para siempre. Diego prefirió la redacción de
-# Qwen 3 en la prueba real del 2026-10-07. La muestra fue pequeña y Qwen 3
-# tardó más; el cotizador de productos sigue siendo determinista.
-#
-# La jaula es deliberada: el modelo local se limita a este canal. No se extiende
-# a otros agentes sin una decisión explícita — decisión de Diego, 2026-08-21.
-#
-# Orden de preferencia: local (gratis) → Anthropic (pago) → mock. El respaldo
-# pago existe porque un Ollama caído no debe dejar a un lead sin respuesta;
-# es un respaldo, no el camino normal.
+# Motor de WhatsApp (2026-12-27). Solo las cuentas indicadas conservan la cadena
+# de respaldo. Para los demás negocios se usa Claude o se deriva a una persona.
 WHATSAPP_ENGINE = {
+    "con_respaldo": ("losetaschile", "zeroai"),
     "model": "qwen3:14b",                   # decisión de Diego, 2026-10-08
     "base_url": "http://localhost:11434/v1",  # Ollama, endpoint OpenAI-compatible
     # Anthropic como RESPALDO del local o de la nube (no confundir con "primary":
@@ -1266,8 +1251,7 @@ WHATSAPP_ENGINE = {
         # Explícito a propósito: el SDK obedece ANTHROPIC_BASE_URL del entorno, y en
         # esta máquina esa variable puede apuntar a un proxy que no es la cuenta de ZERO.
         "base_url": "https://api.anthropic.com",
-        # Si Claude tarda más, contesta Groq: el cliente no espera. Opus tarda más que
-        # Sonnet; 60 s es lo que ya usa el agente de PoolEdge.
+        # Si Claude tarda más, el SDK reintenta antes de la derivación o el respaldo.
         "timeout_s": 60.0,
         "max_retries": 1,
         "max_tokens": 2048,
@@ -1997,3 +1981,26 @@ PRUEBA_CALIDAD_OFRECE_PERSONA = (
 # con datos del cliente: va fuera del repo versionado (.gitignore) y relativo a la raíz.
 PRUEBA_CALIDAD_DIR = ".runtime/prueba-calidad"
 PRUEBA_CALIDAD_ARCHIVO = "prueba-calidad-{cliente}.json"
+
+# Derivación del agente general y aviso único a ASXUM por saldo agotado.
+WHATSAPP_SIN_CLAUDE = "El agente no pudo responder. Se necesita atención humana."
+WHATSAPP_SALDO_AGOTADO = (
+    "ASXUM: se acabó el saldo de Anthropic. Los negocios clientes pasan a atención "
+    "humana. Recarga en console.anthropic.com/settings/billing."
+)
+
+# Reportes por negocio. La vista previa y el registro usan los mismos límites.
+REPORTES = {"cantidad": 500, "largo": 1500, "envios": 20000, "historial": 100, "oculto": "[oculto]"}
+
+# Cambiar la versión al actualizar el aviso para volver a pedir la lectura.
+AVISO_DATOS = {
+    "version": "2026-12-27",
+    "texto": (
+        "El agente usa los mensajes, el historial del chat, el nombre y número del contacto "
+        "y la información de tu negocio. ASXUM y Claude (Anthropic) procesan los mensajes "
+        "para responder.\n\n"
+        "La conexión usa WhatsApp Web. No es la vía oficial de Meta y existe el riesgo "
+        "de que WhatsApp restrinja tu número. El servicio depende de un equipo que puede "
+        "tener cortes. En esos momentos el agente podría dejar de responder."
+    ),
+}

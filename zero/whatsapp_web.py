@@ -622,6 +622,12 @@ def bridge_request(path: str, body: Optional[Dict[str, Any]] = None,
         body = {**body, **_guard_event_send(context, body, client_id)}
     with event_phase('send' if outbound else 'bridge_read'):
         result = _bridge_request(path, body, client_id)
+    # También cubre la consulta de estado desde la bandeja de conversaciones.
+    if (path == "/status" and client_id and result.get("qr")
+            and client_id not in config.WHATSAPP_ENGINE["con_respaldo"]):
+        from .aviso_datos import aviso
+        if not aviso(client_id)["fecha"]:
+            result = {**result, "qr": None}
     if guarded and result.get('id') and result.get('ack') != -1:
         context.setdefault('sent_ids', set()).add(str(result['id']))
     return result
@@ -993,6 +999,7 @@ class WhatsAppWebSender:
         if client_id == "losetaschile" and LOSETASCHILE_WHATSAPP_CATALOG_URL in msg["body"]:
             payload["link_preview"] = False
         cfg = WHATSAPP_HUMAN_DELIVERY
+        sent_ids = []
         if msg.get("humanize") and cfg["enabled"]:
             parts = (agent_bubbles(payload["text"], LOSETASCHILE_AGENT["max_burbujas"])
                      if msg.get("agent_bubbles") else
@@ -1016,16 +1023,21 @@ class WhatsAppWebSender:
                                       error=f"envío parcial: salieron {len(sent_parts)} de "
                                             f"{len(parts)} partes ({failure})")
                     outcome["partial"] = True
+                    if client_id not in config.WHATSAPP_ENGINE["con_respaldo"]:
+                        outcome["partes"] = sent_ids
                     outcome["sent_text"] = "\n\n".join(sent_parts)
                     return outcome
                 if failure:
                     break
                 sent_parts.append(part)
+                sent_ids.append(result["id"])
         else:
             result = bridge_request("/send", payload, client_id=client_id)
         if not result.get("id") or result.get("ack") == -1:
             return _result("whatsapp", to, "error", error="El puente no confirmó la aceptación del mensaje", via=self.name)
         outcome = _result("whatsapp", to, "sent", id=result["id"], via=self.name)
+        if len(sent_ids) > 1 and client_id not in config.WHATSAPP_ENGINE["con_respaldo"]:
+            outcome["partes"] = sent_ids
         outcome["delivery_status"] = "accepted"  # no equivale a entrega al teléfono
         outcome["ack"] = result.get("ack")
         return outcome

@@ -907,6 +907,9 @@ class Zero:
         if vendor.get("name") and (msg.get("channel") or "") == "email":
             payload["from_name"] = vendor["name"]
         res = self.outbox.send(payload, wa_creds=wa_creds)
+        if msg.get("whatsapp_chat_id") and msg.get("channel") == "whatsapp":
+            from .reportes import registrar_envio
+            registrar_envio(self.memory, client_id, lead_key, res)
         if self.crm:
             detail = f"{res['channel']} → {to or '—'} [{res['status']}/{res['via']}]"
             if res.get("error"):
@@ -2087,6 +2090,9 @@ class Zero:
             montos_permitidos |= montos_en(knowledge or "")
         with consumo.a_nombre_de(client_id):
             resp = self.dispatch("CONCIERGE", task)
+        from .motor_whatsapp import derivacion
+        if entrega := derivacion(resp):
+            return entrega
         result = dict(resp.result or {})
         failures = (check_reply(result, montos_permitidos=montos_permitidos)
                     if local_whatsapp and channel == "whatsapp" else
@@ -2102,6 +2108,8 @@ class Zero:
             )
             with consumo.a_nombre_de(client_id):
                 resp = self.dispatch("CONCIERGE", retry)
+            if entrega := derivacion(resp, ultimo=True):
+                return entrega
             result = dict(resp.result or {})
             failures = (check_reply(result, montos_permitidos=montos_permitidos)
                         if local_whatsapp and channel == "whatsapp" else
@@ -3122,7 +3130,7 @@ class Zero:
                 self.crm.save()
             self._notify_review_group(client_id, key, rec, text, reason, to_phone_id,
                                       from_contact, name_from_profile,
-                                      avisar_zeroai_sin_destino=True)
+                                      avisar_zeroai_sin_destino=not res.get("sin_claude"))
             self.memory.save()
             return {"matched": True, "manual_review": True, "intent": "handoff",
                     "company": rec.get("company"),

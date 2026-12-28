@@ -60,7 +60,17 @@ async function abrirSesionLocal(d) {
   return d
 }
 
+const enviarDatos = (path, datos) => req(path, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos),
+})
+
 export const api = {
+  avisoDatos: c => req('/api/conectar/aviso?client=' + q(c)),
+  aceptarAviso: (c, version) => enviarDatos('/api/conectar/aviso?client=' + q(c), { version, acepto: true }),
+  mensajesCliente: (c, chat) => req('/api/conectar/reportes/mensajes?client=' + q(c) + '&chat=' + q(chat)),
+  reportar: (c, datos) => enviarDatos('/api/conectar/reportes?client=' + q(c), datos),
+  reportes: c => req('/api/reportes?client=' + q(c)),
+  resolverReporte: (c, id) => req('/api/reportes/' + q(id) + '/resolver?client=' + q(c), { method: 'POST' }),
   health: () => req('/api/health'),
   claudeCredit: () => req('/api/pooledge/claude-credit?client=losetaschile'),
   saveClaudeCredit: (body) => req('/api/pooledge/claude-credit?client=losetaschile', {
