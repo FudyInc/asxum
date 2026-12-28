@@ -13,10 +13,13 @@ const FILTERS = [
   ['change', 'Cambios'],
 ]
 
+const POR_TANDA = 15
+
 const TYPE_LABEL = { input: 'Pedido', decision: 'Decisión', change: 'Cambio' }
 
 export default function Avances() {
   const [filter, setFilter] = useState('todos')
+  const [tope, setTope] = useState(POR_TANDA)
   const { data: entries = [], isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['avances'], queryFn: api.avances,
   })
@@ -43,7 +46,7 @@ export default function Avances() {
           <RefreshCw size={15} className={isFetching ? 'animate-spin' : ''} /> Actualizar
         </Button>
       </WorkspaceSectionHeading>
-    <ToggleGroup type="single" value={filter} onValueChange={(v) => { if (v) setFilter(v) }}
+    <ToggleGroup type="single" value={filter} onValueChange={(v) => { if (v) { setFilter(v); setTope(POR_TANDA) } }}
       className="max-w-full flex-wrap [--neu-radius:999px]" aria-label="Filtrar avances">
       {FILTERS.map(([value, label]) => <ToggleGroupItem key={value} value={value} className="h-auto px-3 py-1.5 text-xs font-semibold">
         {label}
@@ -59,7 +62,7 @@ export default function Avances() {
     </Card>}
 
     <div className="space-y-3">
-      {visible.map((entry) => <Card key={entry.id} className="p-5 space-y-3">
+      {visible.slice(0, tope).map((entry) => <Card key={entry.id} className="p-5 space-y-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div className="flex items-start gap-3 min-w-0">
             <span className="mt-0.5 rounded-lg bg-amber-50 text-amber-700 p-2 shrink-0">
@@ -85,6 +88,9 @@ export default function Avances() {
           {entry.pending && <div><dt className="font-semibold text-zinc-800">Pendiente</dt><dd>{entry.pending}</dd></div>}
         </dl>
       </Card>)}
+      {visible.length > tope && <Button variant="soft" onClick={() => setTope(tope + POR_TANDA)}>
+        Ver más ({visible.length - tope})
+      </Button>}
     </div>
     </section>
   </div>

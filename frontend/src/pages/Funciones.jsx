@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Terminal, AlertTriangle, Play, Pencil, Trash2, Plus, CheckCircle2, XCircle, Repeat } from 'lucide-react'
@@ -203,7 +204,7 @@ export default function Funciones() {
       )}
       </section>
 
-      <AnimatePresence>
+      {createPortal(<AnimatePresence>
         {form && (
           <motion.div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" {...overlay} onClick={closeForm}>
             <motion.div className="neu-ground neu-overlay rounded-panel max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto" {...dialog} onClick={(e) => e.stopPropagation()}>
@@ -269,7 +270,7 @@ export default function Funciones() {
             </motion.div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
     </motion.div>
   )
 }

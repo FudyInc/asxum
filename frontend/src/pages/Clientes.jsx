@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -218,7 +219,9 @@ export function NewClientModal({ plans, existingClients = [], onClose, onCreated
     } finally { setBusy(false) }
   }
 
-  return (
+  // Al body: dentro de la página animada, `fixed` se mide contra la página entera y la
+  // ventana quedaba centrada fuera de la vista.
+  return createPortal(
     <AnimatePresence>
       <motion.div
         className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
@@ -256,6 +259,5 @@ export function NewClientModal({ plans, existingClients = [], onClose, onCreated
           </div>
         </motion.div>
       </motion.div>
-    </AnimatePresence>
-  )
+    </AnimatePresence>, document.body)
 }

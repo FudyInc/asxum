@@ -75,7 +75,7 @@ export default function Forecast() {
         </Card>
       )}
       {empty && (
-        <Card className="flex items-center justify-between gap-4 p-5 text-sm text-zinc-600">
+        <Card className="flex items-center justify-between gap-4 max-sm:flex-col max-sm:items-start p-5 text-sm text-zinc-600">
           <span>Todavía no hay leads contactados, así que no hay nada que proyectar. Contacta a los primeros y vuelve aquí.</span>
           <Button asChild variant="soft"><Link to="/pipeline">Ir a Pipeline</Link></Button>
         </Card>

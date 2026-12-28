@@ -156,7 +156,7 @@ export default function Leads() {
                   <TableHead scope="col" className="px-3 py-3 whitespace-normal sm:px-4">Nombre y empresa</TableHead>
                   <TableHead scope="col" className="hidden px-4 py-3 whitespace-normal lg:table-cell">Contacto</TableHead>
                   <TableHead scope="col" className="hidden w-24 px-3 py-3 whitespace-normal sm:table-cell">Puntaje</TableHead>
-                  <TableHead scope="col" className="w-36 px-2 py-3 whitespace-normal sm:w-40 sm:px-4">Etapa</TableHead>
+                  <TableHead scope="col" className="w-[10.25rem] px-2 py-3 whitespace-normal sm:w-40 sm:px-4">Etapa</TableHead>
                 </TableRow>
               </TableHeader>
               <MotionTableBody variants={staggerDense()} initial="hidden" animate="show">

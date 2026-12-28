@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { History, RotateCcw, Check } from 'lucide-react'
@@ -125,7 +126,7 @@ export default function KnowledgeHistory({ client }) {
 
       {/* Restaurar cambia lo que el agente sabe y afecta a los leads que escriban después,
           así que se confirma antes: es una acción de una sola tecla con efecto invisible. */}
-      <AnimatePresence>
+      {createPortal(<AnimatePresence>
         {confirmar && (
           <motion.div
             className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
@@ -152,7 +153,7 @@ export default function KnowledgeHistory({ client }) {
             </motion.div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
     </div>
   )
 }
