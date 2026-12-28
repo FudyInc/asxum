@@ -5,7 +5,7 @@
 #   sudo bash install.sh
 #
 # Variables (todas opcionales):
-#   ZERO_REPO_URL     repo a clonar        (def: git@github.com:FudyInc/zeroai-.git)
+#   ZERO_REPO_URL     repo a clonar        (def: git@github.com:FudyInc/asxum.git)
 #   ZERO_REPO_BRANCH  rama a desplegar     (def: main)
 #   ZERO_DOMINIO      dominio de Caddy     (def: <ip publica>.sslip.io, o el ya configurado)
 #
@@ -14,7 +14,7 @@
 # ni los timers: nada puede enviar mensajes hasta que el .env exista.
 set -euo pipefail
 
-ZERO_REPO_URL="${ZERO_REPO_URL:-git@github.com:FudyInc/zeroai-.git}"
+ZERO_REPO_URL="${ZERO_REPO_URL:-git@github.com:FudyInc/asxum.git}"
 ZERO_REPO_BRANCH="${ZERO_REPO_BRANCH:-main}"
 NODE_MAJOR=20
 

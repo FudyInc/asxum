@@ -9,7 +9,7 @@ En el PC Linux (WSL2) el home es `/home/<usuario>` directo — **no hay carpeta
 ## Montarlo (una sola vez)
 
 ```bash
-git clone https://github.com/FudyInc/zeroai-.git zeroai
+git clone https://github.com/FudyInc/asxum.git zeroai
 cd zeroai
 bash scripts/setup-workspaces.sh
 ```

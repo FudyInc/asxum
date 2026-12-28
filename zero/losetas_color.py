@@ -9,7 +9,7 @@ from .losetas_polls import COLOR_POLL_QUESTION
 
 COLOR_CATALOG_IMAGE_PATH = "catalog/losetaschile/gama-bordes-piscina.jpeg"
 COLOR_CATALOG_IMAGE_URL = (
-    "https://zeroai-six.vercel.app/" + COLOR_CATALOG_IMAGE_PATH
+    "https://asxum-panel.vercel.app/" + COLOR_CATALOG_IMAGE_PATH
 )
 
 COLOR_NAMES = ("anaranjado", "blanco", "rojo", "crema", "beige", "gris", "amarillo")
