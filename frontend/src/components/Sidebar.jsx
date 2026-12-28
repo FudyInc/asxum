@@ -5,7 +5,7 @@ import ThemeToggle from './ThemeToggle'
 import InstallApp from './InstallApp'
 import { Link, NavLink, useLocation, matchPath } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import {
   Menu, Plus, LayoutDashboard, Users, GitBranch, Bot, TrendingUp, Briefcase, Settings, Mail, Network, LogOut, Megaphone, X, User, Wallet, AlertTriangle, ShieldCheck, Terminal, SlidersHorizontal, Activity, CheckCheck, ClipboardList, MessageCircle, ClipboardCheck, ChevronDown, Plug, MessagesSquare,
 } from 'lucide-react'
@@ -62,6 +62,7 @@ export const SECTIONS = [
 export default function Sidebar({ mobileOpen = false, onOpen, onRun, onClose = () => {}, username = null, fullName = null, role = null, authEnabled = false, client = null }) {
   const [hover, setHover] = useState(false)
   const open = hover || mobileOpen
+  const reduceMotion = useReducedMotion()
   const visibleSections = SECTIONS
     .map((sec) => ({ ...sec, items: sec.items.filter((i) => (!i.solo || i.solo === role) && canSeePage(i.to, role, authEnabled) && (client || !i.to.includes(':id'))) }))
     .filter((sec) => sec.items.length > 0)
@@ -117,7 +118,7 @@ export default function Sidebar({ mobileOpen = false, onOpen, onRun, onClose = (
   }
   const noRoleAssigned = authEnabled && !role
   const reveal = (text) => (
-    <motion.span animate={{ opacity: open ? 1 : 0, width: open ? 'auto' : 0 }} transition={{ duration: 0.2 }}
+    <motion.span animate={{ opacity: open ? 1 : 0, width: open ? 'auto' : 0 }} transition={{ duration: reduceMotion ? 0 : 0.2 }}
       className="whitespace-nowrap overflow-hidden">{text}</motion.span>
   )
   return (
@@ -149,7 +150,7 @@ export default function Sidebar({ mobileOpen = false, onOpen, onRun, onClose = (
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         animate={{ width: open ? 240 : 76 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+        transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 30 }}
         className={cn(
           /* Superficie neu pegada al borde, sin esquinas. */
           'dashboard-drawer neu h-screen shrink-0 z-50 rounded-none flex flex-col overflow-hidden',
@@ -160,11 +161,13 @@ export default function Sidebar({ mobileOpen = false, onOpen, onRun, onClose = (
       >
         <div className="h-[68px] flex items-center gap-3 px-[20px] border-b border-zinc-900/[0.06] dark:border-white/[0.06] shrink-0">
           <Link to={homePath(role)} onClick={onClose} title="Ir al inicio"
-            className="focus-ring flex items-center gap-3 flex-1 min-w-0 rounded-control transition-opacity hover:opacity-70">
-            <img src={open ? '/asxum/horizontal.svg' : '/asxum/mark.svg'}
-              alt="ASXUM" width={open ? 150 : 36} className="max-w-none shrink-0 dark:hidden" />
-            <img src={open ? '/asxum/horizontal-white.svg' : '/asxum/mark-white.svg'}
-              alt="ASXUM" width={open ? 150 : 36} className="max-w-none shrink-0 hidden dark:block" />
+            className="focus-ring flex items-center gap-2 flex-1 min-w-0 rounded-control transition-opacity hover:opacity-70">
+            <img src="/asxum/mark.svg" alt="ASXUM" width={36} className="max-w-none shrink-0 dark:hidden" />
+            <img src="/asxum/mark-white.svg" alt="ASXUM" width={36} className="max-w-none shrink-0 hidden dark:block" />
+            <span className={cn('overflow-hidden transition-opacity duration-200', open ? 'opacity-100' : 'opacity-0')}>
+              <img src="/asxum/wordmark.svg" alt="" width={100} className="max-w-none dark:hidden" />
+              <img src="/asxum/wordmark-white.svg" alt="" width={100} className="max-w-none hidden dark:block" />
+            </span>
           </Link>
           {mobileOpen && (
             <Button ref={closeButton} variant="ghost" size="icon" onClick={onClose} aria-label="Cerrar menú" className="md:hidden h-8 w-8 text-zinc-500">
@@ -199,7 +202,7 @@ export default function Sidebar({ mobileOpen = false, onOpen, onRun, onClose = (
                 </Button>
               ) : sec.title && (
                 <div className="h-4 px-3 flex items-end">
-                  <motion.span animate={{ opacity: open ? 1 : 0 }} transition={{ duration: 0.2 }}
+                  <motion.span animate={{ opacity: open ? 1 : 0 }} transition={{ duration: reduceMotion ? 0 : 0.2 }}
                     className="text-[10px] font-semibold uppercase tracking-wider text-pewter whitespace-nowrap overflow-hidden">
                     {sec.title}
                   </motion.span>
