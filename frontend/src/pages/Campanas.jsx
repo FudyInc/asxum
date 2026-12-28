@@ -392,7 +392,7 @@ function MonthSummary({ summary, onSetBudget }) {
           )}
         </Card>
       </motion.div>
-      <div className="grid grid-cols-2 lg:grid-cols-1 gap-4">
+      <div className="grid grid-cols-1 min-[440px]:grid-cols-2 lg:grid-cols-1 gap-4">
         <motion.div variants={surface}>
           <Card className="p-5 h-full">
             <div className="flex items-start justify-between gap-2">

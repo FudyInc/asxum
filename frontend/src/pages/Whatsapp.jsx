@@ -65,6 +65,7 @@ export default function Whatsapp() {
 
   const [selected, setSelected] = useState(null) // vendor_id elegido (aún sin desplegar)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [summaryOpen, setSummaryOpen] = useState(false)
   const assignedId = assignedQ.data?.vendor?.id
   useEffect(() => { setSelected(null) }, [client]) // al cambiar de empresa, volver a lo asignado
   const currentId = selected || assignedId
@@ -152,7 +153,7 @@ export default function Whatsapp() {
   }
 
   return (
-    <motion.div className="wa-page space-y-6" initial="hidden" animate="show" variants={rise}>
+    <motion.div className="wa-page space-y-6" data-compact={inboxReady && !summaryOpen} initial="hidden" animate="show" variants={rise}>
       <motion.div variants={fade}>
         <Card className="wa-hero">
           <div className="wa-hero-main">
@@ -166,7 +167,14 @@ export default function Whatsapp() {
             </div>
           </div>
           <div className="wa-hero-side">
-          <MasterSwitch client={client} mode={readinessQ.data?.response_mode} loading={readinessQ.isLoading} />
+          <div className="wa-switch-row">
+            <MasterSwitch client={client} mode={readinessQ.data?.response_mode} loading={readinessQ.isLoading} />
+            {inboxReady && <button type="button" className="wa-summary-toggle" aria-expanded={summaryOpen}
+              aria-label={summaryOpen ? 'Ocultar estado del canal' : 'Ver estado del canal y preparación'}
+              onClick={() => setSummaryOpen(open => !open)}>
+              <SlidersHorizontal size={18} />
+            </button>}
+          </div>
           {client === 'losetaschile' && (!role || role === 'admin') && <ClaudeCredit />}
           <div className="wa-hero-progress">
             <span>Preparación del negocio</span>
@@ -179,7 +187,7 @@ export default function Whatsapp() {
         </Card>
       </motion.div>
 
-      <motion.div variants={surface}>
+      <motion.div variants={surface} className="wa-preparation">
         <ReadinessStrip readinessQ={readinessQ} onAction={resolveReadiness} />
       </motion.div>
 
@@ -207,7 +215,7 @@ export default function Whatsapp() {
             <section id="wa-bandeja" className="wa-section">
               <TabHeading title="Bandeja de entrada" sub="Lee los mensajes y toma los chats que necesitan a una persona." />
               {!privacidad.visible ? <AvisoPrivacidad consulta={privacidad} /> : inboxReady ? (
-                <WhatsAppInbox client={client} expectedNumber={readinessQ.data?.number}
+                <WhatsAppInbox key={JSON.stringify([client, readinessQ.data?.number])} client={client} expectedNumber={readinessQ.data?.number}
                   responseMode={readinessQ.data?.response_mode} leads={leadsQ.data?.leads} />
               ) : (
                 <Card className="wa-tab-empty">

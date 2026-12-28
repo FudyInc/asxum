@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
-import { AlertCircle, ArrowDown, Check, CheckCheck, Clock3, File, Hand, Image, MessageCircle, Mic, RotateCcw, Video } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowLeft, ContactRound, Check, CheckCheck, Clock3, File, Hand, Image, MessageCircle, Mic, RotateCcw, Video } from 'lucide-react'
 import { Button } from '../ui'
 import { chatLabel, chatStatus, statusLabels } from './presentation'
 import { Avatar } from './ChatList'
@@ -56,7 +56,7 @@ function MessageBubble({ reportar, message, sender, date, first, loadPhoto }) {
 
   return (
     <div className={'flex ' + (outgoing ? 'justify-end' : 'justify-start') + (first ? ' mt-2' : '')}>
-      <div className={'relative max-w-[65%] rounded-lg px-2.5 pt-1.5 pb-2 text-(--wa-bubble-text) shadow-(--wa-shadow) ' +
+      <div className={'relative max-w-[84%] md:max-w-[65%] rounded-lg px-2.5 pt-1.5 pb-2 text-(--wa-bubble-text) shadow-(--wa-shadow) ' +
         (outgoing ? 'bg-(--wa-bubble-out) ' : 'bg-(--wa-bubble-in) ') +
         (first ? (outgoing ? 'rounded-tr-none' : 'rounded-tl-none') : '')}>
         {first && <Tail outgoing={outgoing} />}
@@ -149,7 +149,7 @@ function History({ reportar, messages, senderById, emptyReason, loadPhoto }) {
 }
 
 export default function ConversationPane({ reportar, chat, messages = [], handoff = chat?.handoff, responseMode, attention,
-  senderById, loadPhoto, onTake, onRelease, actionDisabledReason, emptyReason, children }) {
+  senderById, loadPhoto, back, openProfile, onTake, onRelease, actionDisabledReason, emptyReason, children }) {
   if (!chat) return (
     <section aria-label="Conversación" className="flex h-full min-h-0 flex-col items-center justify-center gap-3 border-b-[6px] border-(--wa-send) bg-(--wa-bar) p-6 text-center text-[var(--text)]">
       <MessageCircle aria-hidden="true" size={40} strokeWidth={1.3} className="text-(--wa-meta)" />
@@ -165,7 +165,8 @@ export default function ConversationPane({ reportar, chat, messages = [], handof
   return (
     <section aria-label="Conversación" className="flex h-full min-h-0 min-w-0 flex-col text-[var(--text)]">
       <header className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1 bg-(--wa-bar) px-4 py-2">
-        <Avatar label={name} group={chat.isGroup || String(chat.id).endsWith('@g.us')} size={40} />
+        {back && <button className="focus-ring grid size-11 place-items-center" type="button" aria-label="Volver a conversaciones" onClick={back}><ArrowLeft /></button>}
+        {!back && <Avatar label={name} group={chat.isGroup || String(chat.id).endsWith('@g.us')} size={40} />}
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base leading-tight">{name}</h2>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-(--wa-meta)">
@@ -173,8 +174,9 @@ export default function ConversationPane({ reportar, chat, messages = [], handof
             <span className={'inline-flex rounded-full px-2 py-px text-[11.5px] font-medium ' + STATUS_STYLE[status]}>{STATUS_TEXT[status]}</span>
           </p>
         </div>
+        {back && <button className="focus-ring grid size-11 place-items-center" aria-label="Mostrar ficha" type="button" onClick={openProfile}><ContactRound /></button>}
         {action && <Button type="button" variant="soft" size="sm" onClick={() => action(chat.id)} disabled={Boolean(actionDisabledReason)}
-          className="shrink-0 text-[13px] [--neu-surface:var(--wa-bar)]">
+          className="shrink-0 max-[1100px]:w-full text-[13px] [--neu-surface:var(--wa-bar)]">
           <ActionIcon size={14} aria-hidden="true" /> {!handoff ? 'Tomar chat' : responseMode === 'manual' ? 'Cerrar derivación' : 'Devolver al agente'}
         </Button>}
         {actionDisabledReason && <p className="w-full text-xs text-(--wa-meta)">{actionDisabledReason}</p>}

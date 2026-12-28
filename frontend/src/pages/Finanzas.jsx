@@ -46,7 +46,7 @@ export default function Finanzas() {
     skeleton: (
       <div className="space-y-5">
         <Skeleton className="h-10 w-48" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full" />)}</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full" />)}</div>
         <Skeleton className="h-56 w-full" />
       </div>
     ),
@@ -94,7 +94,7 @@ export default function Finanzas() {
           {!costed && <Badge color="#8C929B">Faltan los costos del mes</Badge>}
         </WorkspaceSectionHeading>
 
-        <motion.div className="grid grid-cols-2 lg:grid-cols-4 gap-4" variants={stagger()} initial="hidden" animate="show">
+        <motion.div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" variants={stagger()} initial="hidden" animate="show">
           {cards.map((c) => {
             const chip = c.tone === 'gold' ? 'bg-champagne/25 text-gold-deep border-champagne/60' : 'bg-brand/[0.05] text-brand/90 border-brand/10'
             return (
@@ -102,7 +102,7 @@ export default function Finanzas() {
                 <Card interactive className="p-5 flex items-start justify-between">
                   <div className="min-w-0">
                     <Eyebrow>{c.label}</Eyebrow>
-                    <div className={'font-display tracking-tight mt-2.5 tabular-nums ' + (c.missing ? 'text-base leading-7 font-bold text-zinc-500' : 'text-[28px] leading-none font-extrabold text-brand')}>{c.missing ? c.missing : c.value == null ? '—' : c.pct ? c.value.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : clp(c.value)}</div>
+                    <div className={'font-display tracking-tight mt-2.5 tabular-nums ' + (c.missing ? 'text-base leading-7 font-bold text-zinc-500' : 'text-2xl sm:text-[28px] leading-none font-extrabold text-brand')}>{c.missing ? c.missing : c.value == null ? '—' : c.pct ? c.value.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : clp(c.value)}</div>
                   </div>
                   <div className={'w-10 h-10 rounded-xl grid place-items-center border shrink-0 ' + chip}>
                     <c.icon size={18} />

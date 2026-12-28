@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { Button, Card, SectionTitle } from './ui'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 
 function Caso({ caso }) {
   return <dl className="space-y-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
@@ -14,7 +14,7 @@ function Caso({ caso }) {
 }
 
 export function Reportar({ client, chat, mensaje, largo }) {
-  const dialog = useRef(null)
+  const [abierto, abrir] = useState(false)
   const [comentario, escribir] = useState('')
   const [visto, revisar] = useState(null)
   const [enviado, guardar] = useState(false)
@@ -22,20 +22,25 @@ export function Reportar({ client, chat, mensaje, largo }) {
     mutationFn: () => api.reportar(client, { chat, mensaje, comentario, visto, confirmar: !!visto }),
     onSuccess: data => {
       if (!data.guardado) return revisar(data)
-      dialog.current?.close()
+      abrir(false)
       guardar(true)
     },
   })
+  function cambiar(valor) {
+    if (!valor && enviar.isPending) return
+    abrir(valor)
+    if (!valor) { revisar(null); escribir(''); enviar.reset() }
+  }
   if (enviado) return <p className="mb-4 text-xs" role="status">Respuesta reportada</p>
   return <>
-    <button className="mb-4 text-xs underline underline-offset-2" onClick={() => dialog.current.showModal()}>
+    <button className="mb-4 text-xs underline underline-offset-2" onClick={() => cambiar(true)}>
       Esta respuesta estuvo mal
     </button>
-    {createPortal(
-      <dialog ref={dialog} aria-label="Reportar respuesta" className="m-auto max-h-[85dvh] w-[min(92vw,30rem)] space-y-4 overflow-auto rounded-xl bg-white p-6 text-zinc-800 backdrop:bg-black/40"
-        onCancel={e => { if (enviar.isPending) e.preventDefault() }}
-        onClose={() => { revisar(null); escribir(''); enviar.reset() }}>
-        <h2 className="text-lg font-semibold">{visto ? 'Esto se compartirá con ASXUM' : 'Reportar respuesta a ASXUM'}</h2>
+    {/* Diálogo de Radix, igual que el chat a pantalla completa del teléfono: uno nativo
+        quedaba sin responder al toque y cerraba la conversación. */}
+    <Dialog open={abierto} onOpenChange={cambiar}>
+      <DialogContent hideClose aria-describedby={undefined} className="max-h-[85dvh] w-[min(92vw,30rem)] space-y-4">
+        <DialogTitle>{visto ? 'Esto se compartirá con ASXUM' : 'Reportar respuesta a ASXUM'}</DialogTitle>
         {visto ? <>
           <Caso caso={visto} />
           <p className="text-sm">Confirma solo si no quedan datos privados.</p>
@@ -45,13 +50,14 @@ export function Reportar({ client, chat, mensaje, largo }) {
         </label>}
         {enviar.isError && <p role="alert">{enviar.error.message}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button variant="soft" disabled={enviar.isPending} onClick={() => dialog.current.close()}>Cancelar</Button>
+          <Button variant="soft" disabled={enviar.isPending} onClick={() => cambiar(false)}>Cancelar</Button>
           {visto && <Button variant="soft" disabled={enviar.isPending} onClick={() => { revisar(null); enviar.reset() }}>Editar</Button>}
           <Button variant="accent" disabled={enviar.isPending} onClick={() => enviar.mutate()}>
             {visto ? 'Confirmar y enviar' : 'Revisar antes de enviar'}
           </Button>
         </div>
-      </dialog>, document.body)}
+      </DialogContent>
+    </Dialog>
   </>
 }
 

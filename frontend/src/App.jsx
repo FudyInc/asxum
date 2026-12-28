@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Toaster, toast } from 'sonner'
-import { Plus, Menu, ArrowLeft, Search, ChevronDown, Check } from 'lucide-react'
+import { Plus, ArrowLeft, Search, ChevronDown, Check } from 'lucide-react'
 import { api, setToken } from './lib/api'
 import { supabase } from './lib/supabase'
 import { Button, Input, Select, Card } from './components/ui'
@@ -84,7 +84,10 @@ export default function App() {
   const [run, setRun] = useState(null)
   const runId = run?.client === client ? run.id : null
   const setRunId = (id, owner = client) => setRun({ client: owner, id })
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
+  useEffect(() => {
+    if (!hash && window.matchMedia('(width < 48rem)').matches) window.scrollTo(0, 0)
+  }, [pathname, hash])
   const nav = useNavigate()
   const qc = useQueryClient()
   const [title, sub] = TITLES[pathname] || (/^\/clientes\/[^/]+\/onboarding$/.test(pathname) && TITLES['/clientes/:id/onboarding']) || ['ASXUM', '']
@@ -101,12 +104,14 @@ export default function App() {
   const [authClients, setAuthClients] = useState([]) // client_ids del alcance (rol operador)
   const [googleClientId, setGoogleClientId] = useState(null)
   const scoped = isScoped(role)
+  const openRun = canStartPipeline(role, authEnabled) ? () => setRunOpen(true) : null
 
   // Cmd/Ctrl+K en cualquier parte de la app abre el buscador de páginas/clientes.
   useEffect(() => {
     const onKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
+        setNavOpen(false)
         setPaletteOpen((v) => !v)
       }
     }
@@ -176,48 +181,43 @@ export default function App() {
   if (authEnabled && !role) return <NoRoleScreen username={username} onLogout={() => api.logout()} />
 
   return (
-    <AppCtx.Provider value={{ client, setClient, clients, openLead: setLeadKey, openRun: () => setRunOpen(true), runId, setRunId, scoped, role }}>
+    <AppCtx.Provider value={{ client, setClient, clients, openLead: setLeadKey, openRun, runId, setRunId, scoped, role }}>
       {/* Fondo: --surface en <body> (index.css): suelo neumórfico, liso. */}
       <div className="min-h-screen flex text-zinc-900">
-        <Sidebar client={client} mobileOpen={navOpen} onClose={() => setNavOpen(false)} username={username} fullName={fullName} role={role} authEnabled={authEnabled} />
-        <div className="flex-1 min-w-0">
-          <header className="neu h-[68px] sticky top-0 z-20 rounded-none flex items-center px-4 md:px-8 gap-3">
-            <Button variant="ghost" size="icon" shape="control" onClick={() => setNavOpen(true)} aria-label="Abrir menú"
-              className="md:hidden -ml-1">
-              <Menu size={20} />
-            </Button>
+        <Sidebar client={client} mobileOpen={navOpen} onOpen={() => setNavOpen(true)} onRun={openRun} onClose={() => setNavOpen(false)} username={username} fullName={fullName} role={role} authEnabled={authEnabled} />
+        <div className="dashboard-content flex-1 min-w-0" inert={navOpen ? '' : undefined}>
+          <header className="dashboard-header neu h-[68px] sticky top-0 z-20 rounded-none flex items-center px-4 md:px-8 gap-3">
+            <span className="hidden min-[390px]:max-md:block w-8 shrink-0">
+              <img className="dark:hidden" src="/asxum/mark.svg" alt="ASXUM" />
+              <img className="hidden dark:block" src="/asxum/mark-white.svg" alt="ASXUM" />
+            </span>
             {pathname !== '/' && (
               <Button variant="ghost" size="icon" shape="control" onClick={() => nav(-1)} aria-label="Volver" title="Volver"
-                className="shrink-0 -ml-1 md:ml-0">
+                className="hidden md:inline-flex shrink-0">
                 <ArrowLeft size={18} />
               </Button>
             )}
-            {/* En 390px la barra lleva menú + volver + título + tema + cliente
-                + "Buscar leads": el título quedaba truncado a una letra ("P…").
-                El subtítulo es contexto, no navegación, así que desaparece
-                primero y el título recupera el ancho. */}
             <div className="min-w-0 flex-1">
-              <div className="font-display text-lg font-bold tracking-tight leading-tight truncate text-brand">{title}</div>
+              <div className="font-display text-lg max-md:text-base max-[360px]:text-[15px] font-bold tracking-tight leading-tight truncate text-brand">{title}</div>
               <div className="text-xs text-zinc-500 truncate max-sm:hidden">{sub}</div>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              <ThemeToggle />
-              <Button variant="soft" shape="control" onClick={() => setPaletteOpen(true)} title="Buscar (⌘K)"
-                className="hidden sm:inline-flex gap-1.5 text-xs text-zinc-500 px-2.5 py-2 hover:text-zinc-700">
-                <Search size={13} /> <kbd className="font-sans">⌘K</kbd>
+              <ThemeToggle className="max-md:hidden" />
+              <Button variant="soft" shape="control" onClick={() => setPaletteOpen(true)} title="Buscar (⌘K)" aria-label="Buscar páginas, negocios y leads"
+                className="max-md:size-11 max-md:p-0 gap-1.5 text-xs text-zinc-500 px-2.5 py-2 hover:text-zinc-700">
+                <Search size={18} /> <kbd className="hidden md:inline font-sans">⌘K</kbd>
               </Button>
               {(scoped ? clients.length > 1 : (clients.length > 0 || canAddBusiness)) && (
                 <BusinessSwitcher clients={clients} client={client} onSelect={setClient}
                   canAdd={canAddBusiness} onAdd={() => setNewBusinessOpen(true)} />
               )}
-              {canStartPipeline(role, authEnabled) && <Glow>
-                {/* En móvil queda solo el "+": la etiqueta se come el ancho del
-                    título y la acción se entiende igual por el icono. */}
-                <Button variant="primary" onClick={() => setRunOpen(true)}
-                  className="max-sm:px-3" title="Buscar leads">
-                  <Plus size={15} /> <span className="max-sm:hidden">Buscar leads</span>
-                </Button>
-              </Glow>}
+              {openRun && (
+                <Glow className="max-md:hidden">
+                  <Button variant="primary" onClick={openRun} title="Buscar leads">
+                    <Plus size={15} /> Buscar leads
+                  </Button>
+                </Glow>
+              )}
             </div>
           </header>
 
@@ -261,7 +261,7 @@ export default function App() {
         </div>
 
         <LeadModal key={client} client={client} leadKey={leadKey} onClose={() => setLeadKey(null)} />
-        <RunModal open={runOpen} onClose={() => setRunOpen(false)} onStarted={setRunId} />
+        <RunModal open={!!openRun && runOpen} onClose={() => setRunOpen(false)} onStarted={setRunId} />
         {newBusinessOpen && (businessAccounts ? (
           <NewClientModal plans={businessAccounts.plans} existingClients={clients}
             onClose={() => setNewBusinessOpen(false)}
@@ -325,7 +325,7 @@ function BusinessSwitcher({ clients, client, onSelect, canAdd, onAdd }) {
     <div className="relative shrink-0" ref={root}>
       <Button variant="soft" shape="control" type="button" aria-label="Seleccionar negocio" aria-expanded={open} aria-haspopup="menu"
         onClick={() => setOpen((value) => !value)}
-        className="max-w-[10rem] max-sm:max-w-[7rem] gap-1.5 px-3 max-sm:px-2 py-1.5 font-normal text-zinc-900">
+        className="max-w-[10rem] max-md:max-w-[32vw] max-md:min-h-11 gap-1.5 px-3 max-sm:px-2 py-1.5 font-normal text-zinc-900">
         <span className="truncate">{client ? clientLabel(client) : 'Negocios'}</span><ChevronDown size={14} className="shrink-0 text-zinc-500" />
       </Button>
       {open && (
@@ -333,14 +333,14 @@ function BusinessSwitcher({ clients, client, onSelect, canAdd, onAdd }) {
           {clients.map((name) => (
             <RowButton key={name} variant="ghost" size="auto" type="button" role="menuitemradio" aria-checked={name === client}
               onClick={() => { onSelect(name); setOpen(false) }}
-              className="w-full justify-between gap-3 px-3 py-2 text-left font-normal text-zinc-700 [--neu-radius:8px]">
+              className="w-full max-md:min-h-11 justify-between gap-3 px-3 py-2 text-left font-normal text-zinc-700 [--neu-radius:8px]">
               <span className="truncate">{clientLabel(name)}</span>{name === client && <Check size={15} className="shrink-0 text-gold-deep" />}
             </RowButton>
           ))}
           {canAdd && <>
             {clients.length > 0 && <div className="-mx-1.5 my-1.5 border-t border-zinc-900/[0.08] dark:border-white/[0.08]" />}
             <RowButton variant="ghost" size="auto" type="button" role="menuitem" onClick={() => { setOpen(false); onAdd() }}
-              className="w-full justify-start gap-2 px-3 py-2 text-left font-semibold text-gold-deep hover:text-gold-deep [--neu-radius:8px]">
+              className="w-full max-md:min-h-11 justify-start gap-2 px-3 py-2 text-left font-semibold text-gold-deep hover:text-gold-deep [--neu-radius:8px]">
               <Plus size={15} /> Agregar negocio
             </RowButton>
           </>}

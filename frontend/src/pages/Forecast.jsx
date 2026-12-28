@@ -37,7 +37,7 @@ export default function Forecast() {
     skeleton: (
       <div className="space-y-4">
         <p className="text-sm text-zinc-500">Calculando la proyección… puede tardar unos segundos.</p>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full" />)}</div>
+        <div className="grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-4 gap-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full" />)}</div>
       </div>
     ),
   })
@@ -100,7 +100,7 @@ export default function Forecast() {
           </span>
         </div>
       </motion.div>
-      <motion.div className="grid grid-cols-2 lg:grid-cols-4 gap-4" variants={stagger()} initial="hidden" animate="show">
+      <motion.div className="grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-4 gap-4" variants={stagger()} initial="hidden" animate="show">
         {stats.map((s) => (
           <motion.div key={s.l} variants={surface}>
             <Card interactive className="p-5">

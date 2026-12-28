@@ -1,0 +1,66 @@
+@media (width < 48rem) {
+  :root {
+    --dock-height: calc(64px + env(safe-area-inset-bottom));
+    scroll-padding-block: calc(64px + env(safe-area-inset-top)) var(--dock-height);
+  }
+  .dashboard-content {
+    padding-bottom: var(--dock-height);
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  .dashboard-header {
+    height: calc(60px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 12px 0;
+    gap: 10px;
+  }
+  .dashboard-drawer {
+    height: 100dvh;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .dashboard-drawer :is(a, button) { min-height: 44px; }
+  .dashboard-drawer button[aria-label="Cerrar menú"] { min-width: 44px; }
+  .mobile-dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    display: flex;
+    height: var(--dock-height);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--surface);
+    border-top: 1px solid var(--glass-border);
+    box-shadow: 0 -3px 14px rgb(0 0 0 / 5%);
+  }
+  .mobile-dock > :is(a, button) {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 5px;
+    color: var(--text-muted);
+    font: 500 clamp(10px, 2.8vw, 12px)/1.1 var(--asxum-body);
+  }
+  .mobile-dock > :is([aria-current=page], [data-current=true]) {
+    color: var(--color-gold-deep);
+    box-shadow: inset 0 3px currentColor;
+    font-weight: 700;
+  }
+  .dock-badge {
+    position: absolute;
+    left: 75%;
+    top: -6px;
+    padding-inline: 4px;
+    min-width: 16px;
+    border-radius: 999px;
+    background: var(--asxum-error);
+    color: white;
+    text-align: center;
+    font: 700 10px/16px var(--asxum-body);
+  }
+  /* Evita el zoom automático de iOS al escribir. */
+  input:not([type=checkbox], [type=radio], [type=range]), textarea, select { font-size: 16px; }
+  body:has(:is(input,textarea,[contenteditable=true]):focus) .mobile-dock { display: none; }
+}
+
+/* Con el chat a pantalla completa abierto, el resto de la página no recibe toques;
+   los avisos flotantes y sus botones sí deben hacerlo. */
+[data-sonner-toast] { pointer-events: auto; }

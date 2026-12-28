@@ -8,10 +8,22 @@
       "title": "Agente de WhatsApp para negocios clientes: Aprendiz, privacidad y productos de fábrica",
       "origin": "Diego autorizó el bloque A y pidió repartirlo en terminales con Codex.",
       "summary": "El negocio aprueba cada respuesta y sus correcciones guían solo a su agente. Los chats quedan cerrados para ASXUM salvo permiso temporal con registro. Sin Claude, el chat pasa a una persona. El negocio puede reportar una mala respuesta y acepta un aviso antes de vincular WhatsApp. Un negocio puede usar los datos y fórmulas de fábrica sin heredar cómo atiende otro.",
-      "status": "Verificado en local. Sin publicar.",
+      "status": "Publicado el 27 de diciembre. Sin probar con Claude.",
       "scope": "WhatsApp, Conectar, Clientes y API",
       "evidence": "3022 pruebas Python y 149 de frontend, compilación y recorrido en Chromium con datos inventados como cliente y administrador. Dos revisiones independientes con hallazgos corregidos.",
-      "pending": "Publicar, reiniciar el servidor y probar respuestas con Claude, con autorización previa del gasto."
+      "pending": "Probar respuestas con Claude, con autorización previa del gasto."
+    },
+    {
+      "id": "2026-12-26-dashboard-movil",
+      "date": "2026-12-26",
+      "type": "change",
+      "title": "Dashboard móvil y conversaciones de WhatsApp a pantalla completa",
+      "origin": "Diego informó fallos en el teléfono y pidió adaptar el panel y preparar la instalación web. Autorizó publicar la versión móvil.",
+      "summary": "Navegación inferior por rol, menú táctil, búsqueda, controles adaptables y ajustes de ancho. WhatsApp separa la lista, el chat y la ficha, con borradores por conversación. Se añadió el manifiesto, la instalación web y una pantalla de reintento sin conexión.",
+      "status": "Integrado en Git el 27 de diciembre. Pendiente de prueba en teléfonos físicos.",
+      "scope": "Dashboard ASXUM y WhatsApp",
+      "evidence": "Pruebas de frontend, compilación y recorrido en Chromium con datos ficticios. Ver docs/dashboard-movil.md.",
+      "pending": "Validar instalación, teclado y gestos en iPhone y Android con sesión real. Sin notificaciones push ni versiones de tienda."
     },
     {
       "id": "2026-12-24-marca-asxum",

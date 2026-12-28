@@ -76,13 +76,13 @@ export default function Config() {
           queda sin título mientras la configuración llega o falla. */}
       {!tab ? <div className="max-w-xl space-y-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28 w-full" />)}</div>
       : (
-        <Tabs value={tab} onValueChange={irA} className="w-full max-w-xl">
-          <TabsList aria-label="Secciones de configuración">
+        <Tabs value={tab} onValueChange={irA} className="min-w-0 w-full max-w-xl">
+          <TabsList aria-label="Secciones de configuración" className="max-sm:w-full max-sm:h-12">
             {SECCIONES.map(({ clave, titulo }) => {
               const Icono = ICONO_SECCION[clave]
               return (
-                <TabsTrigger key={clave} value={clave}>
-                  <Icono size={14} aria-hidden /> {titulo}
+                <TabsTrigger key={clave} value={clave} className="max-sm:px-1 max-sm:gap-1 max-sm:text-xs">
+                  <Icono size={14} aria-hidden className="max-sm:hidden" /> {titulo}
                   {pend[clave] === true && <><span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden /><span className="sr-only"> (pendiente)</span></>}
                 </TabsTrigger>
               )
@@ -332,7 +332,7 @@ function Canal({ channel, fields, status, client, busy, values, setValues, onSav
   return (
     <div className={channel === 'whatsapp' ? 'border-t border-zinc-200 pt-4 space-y-2' : 'space-y-2'}>
       {channel === 'whatsapp' && <div className="flex justify-between items-center gap-2"><strong className="text-sm">WhatsApp</strong><EstadoCanal channel={channel} status={status} /></div>}
-      {channel === 'whatsapp' && <Select aria-label="Proveedor de WhatsApp" value={values.WHATSAPP_PROVIDER || status?.whatsapp_provider || 'meta'} onChange={(event) => setValues((old) => ({ ...old, WHATSAPP_PROVIDER: event.target.value }))} disabled={!client || !!busy}>
+      {channel === 'whatsapp' && <Select className="w-full min-w-0 max-w-full" aria-label="Proveedor de WhatsApp" value={values.WHATSAPP_PROVIDER || status?.whatsapp_provider || 'meta'} onChange={(event) => setValues((old) => ({ ...old, WHATSAPP_PROVIDER: event.target.value }))} disabled={!client || !!busy}>
         <option value="web">WhatsApp Web (sesión propia)</option><option value="meta">Meta Cloud API</option>
       </Select>}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

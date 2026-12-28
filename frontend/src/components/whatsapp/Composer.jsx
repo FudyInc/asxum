@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { SendHorizontal } from 'lucide-react'
 
-export default function Composer({ value = '', onChange, onSend, disabledReason, sending = false }) {
+export default function Composer({ mobile = false, value = '', onChange, onSend, disabledReason, sending = false }) {
   const input = useRef(null)
   const hintId = useId()
   const reason = disabledReason || (sending ? 'Enviando respuesta…' : '')
@@ -36,17 +36,17 @@ export default function Composer({ value = '', onChange, onSend, disabledReason,
     if (!disabled && value.trim()) onSend(value.trim())
   }
 
-  const hint = reason || (disabled ? 'Respuesta no disponible.' : 'Enter envía · Shift + Enter para un salto de línea')
+  const hint = reason || (disabled ? 'Respuesta no disponible.' : mobile ? 'Usa el botón Enviar para responder' : 'Enter envía · Shift + Enter para un salto de línea')
   return (
     <form className="shrink-0 bg-(--wa-bar) px-4 py-2.5" onSubmit={submit}>
       <div className="flex items-end gap-2">
         <textarea ref={input} rows={1} maxLength={4096} value={value}
           aria-label="Respuesta del equipo" aria-describedby={hintId}
           disabled={disabled} placeholder="Escribe un mensaje"
-          className="focus-ring block max-h-36 min-h-[42px] flex-1 resize-none rounded-lg bg-(--wa-field) px-3 py-[10px] text-[15px] leading-[22px] text-[var(--text)] placeholder:text-(--wa-meta) disabled:opacity-70"
+          className="focus-ring block max-h-36 min-h-[42px] min-w-0 flex-1 resize-none rounded-lg bg-(--wa-field) px-3 py-[10px] text-[15px] leading-[22px] text-[var(--text)] placeholder:text-(--wa-meta) disabled:opacity-70"
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+            if (!mobile && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
               event.preventDefault()
               if (!event.repeat) event.currentTarget.form.requestSubmit()
             }
