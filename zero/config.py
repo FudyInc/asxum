@@ -1077,7 +1077,7 @@ CUESTIONARIO_AGENTE = (
 # Conexión de Meta con un botón. Necesita META_APP_ID y META_APP_SECRET en .env; mientras la
 # app no pase la revisión de Meta, solo entran las personas agregadas como tester en ella.
 META_OAUTH_VERSION = "v26.0"
-META_OAUTH_RETORNO = "https://zeroai-six.vercel.app/conectar"   # META_OAUTH_RETORNO en .env la pisa
+META_OAUTH_RETORNO = "https://asxum-panel.vercel.app/conectar"   # META_OAUTH_RETORNO en .env la pisa
 # Sin instagram_basic: Meta lo rechaza para esta app («Invalid Scopes», 2026-12-26). Los
 # formularios de Instagram se leen desde la página de Facebook, que no lo necesita.
 META_OAUTH_PERMISOS = ("ads_read", "leads_retrieval", "pages_show_list", "pages_read_engagement",
