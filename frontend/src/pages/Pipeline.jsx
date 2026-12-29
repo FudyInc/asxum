@@ -319,7 +319,7 @@ export default function Pipeline() {
               key={stage}
               variants={fade}
               {...dropProps}
-              className={(leads.length ? 'flex-1 basis-0 min-w-[13rem]' : 'shrink-0 w-[9.25rem]') + ' max-md:w-auto max-md:min-w-[72vw] rounded-xl p-2 transition-colors ' + fondo}
+              className={(leads.length ? 'flex-1 basis-0 min-w-[13rem]' : 'shrink-0 w-40') + ' max-md:w-auto max-md:min-w-[72vw] rounded-xl p-2 transition-colors ' + fondo}
             >
               <div className={'flex items-center gap-1.5 px-1 pt-1 font-semibold text-zinc-800 ' + (leads.length ? 'text-sm' : 'text-xs max-md:text-sm')}>
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: m.c }} />
