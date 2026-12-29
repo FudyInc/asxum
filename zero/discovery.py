@@ -176,6 +176,10 @@ _LISTICLE_RE = re.compile(
 _HREF_RE = re.compile(r'<a[^>]+href=["\'](https?://[^"\'#?]+)', re.I)
 
 
+class SourceUnavailable(RuntimeError):
+    """El buscador no entregó resultados legibles: es distinto de «no hay empresas»."""
+
+
 class DiscoverySource:
     """Interface: turn a query into normalized lead candidates."""
 
@@ -354,7 +358,13 @@ class DuckDuckGoSource(DiscoverySource):
     # --- search --------------------------------------------------------------
     def _search(self, query: str, n: int) -> List[Tuple[str, str]]:
         body = urllib.parse.urlencode({"q": query}).encode()
-        page = self._get(self.SEARCH_URL, data=body) or ""
+        page = self._get(self.SEARCH_URL, data=body)
+        if page is None:
+            raise SourceUnavailable("El buscador web no respondió. Inténtalo más tarde.")
+        # Desde 2026-12 responde un control antirrobots: antes se leía como 0 resultados.
+        if "anomaly-modal" in page:
+            raise SourceUnavailable("El buscador web bloqueó la consulta automática, así que no se "
+                                    "encontraron empresas. No es un problema de la IA.")
         out: List[Tuple[str, str]] = []
         for m in _RESULT_RE.finditer(page):
             href, raw_title = m.group(1), re.sub(r"<[^>]+>", "", m.group(2))

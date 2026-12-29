@@ -29,39 +29,37 @@ export default function Forecast() {
   })
   if (!client) return <NoClient />
 
-  // El cálculo pasa por el motor y puede tardar: el hero se pinta desde el primer
-  // momento y la espera va dentro de la sección, con un texto que dice qué se espera.
-  // Antes la página era solo bloques grises, sin título, hasta que el motor contestaba.
   const gate = pageState({
     isLoading, error: error && { message: errorText(error) }, onRetry: refetch,
     skeleton: (
       <div className="space-y-4">
-        <p className="text-sm text-zinc-500">Calculando la proyección… puede tardar unos segundos.</p>
+        <p className="text-sm text-zinc-500">Calculando la proyección…</p>
         <div className="grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-4 gap-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full" />)}</div>
       </div>
     ),
   })
   const f = data?.forecast
   const ready = !!(f?.projection && f.assumptions && f.inputs)
-  // La cuenta parte de los contactados: sin ninguno, todo da cero y no proyecta nada.
-  const empty = ready && !f.inputs.contacted
+  // La cuenta parte de los contactos abiertos: sin ninguno, todo da cero y no proyecta nada.
+  const empty = ready && !f.inputs.open
   const p = f?.projection, a = f?.assumptions, i = f?.inputs
   const k = FACTOR[scen]
   const stats = ready && !empty ? [
-    { l: 'Respuestas esperadas', v: Math.round(p.expected_replies * k), prefix: '~' },
+    { l: 'Respuestas nuevas', v: Math.round(p.expected_replies * k), prefix: '~' },
     { l: 'Reuniones', v: Math.round(p.expected_meetings * k), prefix: '~' },
-    { l: 'Ventas', v: Math.round(p.expected_wins * k), prefix: '~' },
-    { l: 'Monto en ventas', v: Math.round(p.expected_pipeline_clp * k), prefix: '$' },
+    { l: 'Ventas nuevas', v: Math.round(p.expected_wins * k), prefix: '~' },
+    { l: 'Monto de referencia', v: Math.round(p.expected_pipeline_clp * k), prefix: '$' },
   ] : []
+  const n = (v) => v.toLocaleString('es-CL')
   const pct = (v) => (typeof v === 'number'
     ? (v * 100).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + '%' : '—')
   return (
     <motion.div className="workspace-page" initial="hidden" animate="show" variants={rise}>
       <motion.div variants={fade}>
         <WorkspaceHero eyebrow="Forecast" title={`Ventas esperadas de ${clientLabel(client)}`}
-          description="Cuántas respuestas, reuniones y ventas podrían salir de los leads ya contactados."
+          description="Cuántas ventas podrían salir de los contactos que siguen abiertos, según la etapa en que va cada uno."
           icon={TrendingUp}
-          aside={ready && !empty && data.mode === 'live' ? { label: 'Monto en ventas', value: `$${Math.round(p.expected_pipeline_clp * k).toLocaleString('es-CL')}`, detail: `Escenario ${scen} · estimado con IA` } : undefined} />
+          aside={ready ? { label: 'Ventas ya ganadas', value: i.won.toLocaleString('es-CL'), detail: `${i.open.toLocaleString('es-CL')} contactos siguen abiertos` } : undefined} />
       </motion.div>
 
       <section className="workspace-section">
@@ -76,7 +74,8 @@ export default function Forecast() {
       )}
       {empty && (
         <Card className="flex items-center justify-between gap-4 max-sm:flex-col max-sm:items-start p-5 text-sm text-zinc-600">
-          <span>Todavía no hay leads contactados, así que no hay nada que proyectar. Contacta a los primeros y vuelve aquí.</span>
+          <span>{i.not_contacted ? `Hay ${i.not_contacted.toLocaleString('es-CL')} contactos sin escribirles. Contacta a los primeros y vuelve aquí.`
+            : 'No hay contactos abiertos, así que no hay nada que proyectar.'}</span>
           <Button asChild variant="soft"><Link to="/pipeline">Ir a Pipeline</Link></Button>
         </Card>
       )}
@@ -84,16 +83,12 @@ export default function Forecast() {
       <motion.div className="flex items-center justify-between gap-3 flex-wrap" variants={fade}>
         <Segmented options={SCENARIOS} value={scen} onChange={setScen} />
         <div className="flex items-center gap-2 flex-wrap">
-          {/* De dónde salieron estas tasas. `_agent_op` cae al mock cuando el motor real
-              falla o devuelve vacío, y manda el modo justo para que se pueda decir; esta
-              página lo recibía y lo ignoraba, así que un forecast simulado se veía igual
-              que uno real. Mismo patrón que Campanas.jsx y Vender.jsx. */}
           {data?.mode && (
             <Badge color={data.mode === 'live' ? '#16a34a' : '#64748b'}>
-              {data.mode === 'live' ? 'Estimado con IA' : data.mode === 'base_rates' ? 'Tasas de referencia, sin IA' : 'Cifras simuladas'}
+              {data.mode === 'live' ? 'Estimado con IA' : 'Tasas de referencia, sin IA'}
             </Badge>
           )}
-          <span className="text-xs text-zinc-400">
+          <span className="text-xs text-zinc-600">
             {scen === 'base'
               ? 'Resultado sin ajustes'
               : `Resultado base multiplicado por ${k.toLocaleString('es-CL')}`}
@@ -117,9 +112,9 @@ export default function Forecast() {
           description="Los datos y porcentajes detrás de la proyección." />
       <motion.div variants={surface}>
         <Card className="p-5 text-sm text-zinc-600">
-        Leads: {i.discovered} encontrados, {i.qualified} calificados y {i.contacted} contactados.<br />
-        De los contactados responde el {pct(a.reply_rate)}; de ellos, el {pct(a.meeting_rate)} llega a reunión y el {pct(a.win_rate)} de esas reuniones termina en venta. Venta promedio: ${(a.avg_deal_value_clp || 0).toLocaleString('es-CL')}.
-        {f.commentary && <div className="mt-3 text-zinc-500 italic">{f.commentary}</div>}
+        <p>Hoy hay {n(i.waiting)} contactos por responder, {n(i.replied)} que ya respondieron y {n(i.meeting)} en reunión. A cada uno se le aplican solo los pasos que le faltan.</p>
+        <p className="mt-2">De los que faltan por responder contesta el {pct(a.reply_rate)}; de quienes responden, el {pct(a.meeting_rate)} llega a reunión, y el {pct(a.win_rate)} de esas reuniones termina en venta.</p>
+        <p className="mt-2">Estos porcentajes y la venta promedio de ${n(a.avg_deal_value_clp || 0)} son supuestos generales, no el historial de este negocio. Las {n(i.won)} ventas ganadas y los {n(i.lost)} contactos perdidos o descartados no entran en la proyección.</p>
         </Card>
       </motion.div>
       </section>}

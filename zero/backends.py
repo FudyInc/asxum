@@ -11,6 +11,7 @@ Three paths share one contract:
 from __future__ import annotations
 
 import threading
+import time
 import http.client
 import json
 import re
@@ -180,6 +181,8 @@ class MotorCaido(RuntimeError):
         "claude_rejected": "Claude rechazó la solicitud. El detalle quedó en el registro del servidor.",
         "claude_cap": "Se alcanzó el tope diario de análisis de campañas. Protege el saldo que usa WhatsApp; mañana se libera.",
         "campaigns_off": "El análisis con Claude está apagado: ese saldo se guarda para contestar a clientes por WhatsApp.",
+        "panel_quota": "Se acabó por ahora el cupo gratuito de la IA. Inténtalo más tarde.",
+        "panel_down": "El motor gratuito de IA no respondió. Inténtalo en unos minutos.",
         "unknown": "El motor de IA falló por una causa sin identificar. El detalle quedó en el registro del servidor.",
     }
 
@@ -335,6 +338,51 @@ class LocalBackend:
         if self.require_json and extract_json(content) is None:
             raise RuntimeError(f"{self.model} devolvió una respuesta vacía o sin JSON")
         return content
+
+
+class PanelBackend(LocalBackend):
+    """Motor gratuito del panel (config.PANEL_ENGINE).
+
+    Agrega a `LocalBackend` lo que pide el cupo por minuto de la cuenta gratis: ante un
+    429 espera lo que indique el proveedor y reintenta, si quien llama puede esperar."""
+
+    def __init__(self, *, reasoning_effort: Optional[str] = None, retries: int = 0,
+                 max_wait: float = 0.0, **kwargs: Any):
+        super().__init__(require_json=True, **kwargs)
+        self.reasoning_effort = reasoning_effort
+        self.retries = retries
+        self.max_wait = max_wait
+
+    def _build_payload(self, system: str, user: str, max_tokens: int) -> Dict[str, Any]:
+        payload = super()._build_payload(system, user, max_tokens)
+        if self.reasoning_effort:
+            payload["reasoning_effort"] = self.reasoning_effort
+        return payload
+
+    def _espera(self, error: Exception) -> Optional[float]:
+        """Segundos hasta el próximo intento, o None si no corresponde reintentar."""
+        causa = error.__cause__
+        if not isinstance(causa, urllib.error.HTTPError) or causa.code != 429:
+            return None
+        try:
+            segundos = float((causa.headers or {}).get("retry-after") or 20)
+        except ValueError:
+            segundos = 20.0
+        # Una espera más larga es el cupo del día, no el del minuto.
+        return max(1.0, segundos) if segundos <= self.max_wait else None
+
+    def complete(self, system: str, user: str, model: str, max_tokens: int = 4096) -> str:
+        for intento in range(self.retries + 1):
+            try:
+                return super().complete(system, user, model, max_tokens)
+            except MotorCaido as e:
+                espera = self._espera(e) if intento < self.retries else None
+                if espera is None:
+                    code = getattr(e.__cause__, "code", None)
+                    # Este texto se muestra en el avance de la búsqueda.
+                    raise MotorCaido("panel_quota" if code in (413, 429) else "panel_down") from e.__cause__
+                time.sleep(espera)
+        raise AssertionError("inalcanzable")
 
 
 class OpenAIBackend(LocalBackend):

@@ -25,6 +25,8 @@ import {
 } from '../lib/pipeline-vista'
 
 const DENSITY = [{ value: 'comodo', label: 'Cómodo' }, { value: 'compacto', label: 'Compacto' }]
+// Tarjetas que se pintan por columna antes de pedir más: con cientos, la página se alargaba sin fin.
+const POR_COLUMNA = 30
 const FILTROS_VACIOS = { q: '', origen: '', soloEstancados: false }
 
 export default function Pipeline() {
@@ -54,12 +56,13 @@ export default function Pipeline() {
   /* Columnas de cierre que el usuario desplegó. Arrancan plegadas para que el tablero
      respire; plegadas igual reciben lo que se suelta encima. */
   const [abiertas, setAbiertas] = useState(() => new Set())
+  const [mostradas, setMostradas] = useState({})   // etapa → cuántas tarjetas se pintan
   /* Leads con una acción rápida en vuelo: sus botones de mover se apagan para que un
      doble clic no avance dos etapas. */
   const [moviendo, setMoviendo] = useState(() => new Set())
 
   // Los filtros son por cliente: al cambiar de negocio no se arrastra una búsqueda ajena.
-  useEffect(() => { setFiltros(FILTROS_VACIOS) }, [client])
+  useEffect(() => { setFiltros(FILTROS_VACIOS); setMostradas({}) }, [client])
 
   /* Si la tarjeta arrastrada se desmonta a medio camino (un refetch la cambió de
      columna), el navegador no emite su dragend: este respaldo a nivel de ventana
@@ -281,6 +284,7 @@ export default function Pipeline() {
         {cols.map(({ stage, leads, total, estancados, cierre }) => {
           const m = STAGES[stage] || { l: stage, c: '#94a3b8' }
           const isOver = over === stage
+          const tope = mostradas[stage] || POR_COLUMNA
           const plegada = cierre && !abiertas.has(stage)
           const dropProps = {
             onDragOver: (e) => { e.preventDefault(); if (over !== stage) setOver(stage) },
@@ -304,8 +308,8 @@ export default function Pipeline() {
                 className={'focus-ring shrink-0 w-12 rounded-xl py-3 flex flex-col items-center gap-3 ' + fondo}
               >
                 <span className="w-2 h-2 rounded-full" style={{ background: m.c }} />
-                <span className="bg-white dark:bg-zinc-100 text-zinc-500 rounded-full px-1.5 py-0.5 text-[11px] tabular-nums">{leads.length}</span>
-                <span className="text-xs font-semibold uppercase tracking-wide [writing-mode:vertical-rl] rotate-180" style={{ color: m.c }}>{m.l}</span>
+                <span className="bg-white dark:bg-zinc-100 text-zinc-700 rounded-full px-1.5 py-0.5 text-xs tabular-nums">{leads.length}</span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-zinc-700 [writing-mode:vertical-rl] rotate-180">{m.l}</span>
               </motion.button>
             )
           }
@@ -315,14 +319,14 @@ export default function Pipeline() {
               key={stage}
               variants={fade}
               {...dropProps}
-              className={'flex-1 basis-0 min-w-[9.25rem] max-md:min-w-[72vw] rounded-xl p-2 transition-colors ' + fondo}
+              className={(leads.length ? 'flex-1 basis-0 min-w-[13rem]' : 'shrink-0 w-40') + ' max-md:w-auto max-md:min-w-[72vw] rounded-xl p-2 transition-colors ' + fondo}
             >
-              <div className="flex items-center gap-1.5 px-1 pt-1 text-xs font-semibold" style={{ color: m.c }}>
-                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: m.c }} />
+              <div className={'flex items-center gap-1.5 px-1 pt-1 font-semibold text-zinc-800 ' + (leads.length ? 'text-sm' : 'text-xs max-md:text-sm')}>
+                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: m.c }} />
                 <span className="truncate" title={m.l}>{m.l}</span>
                 <span className="ml-auto flex items-center gap-1.5">
                   <span
-                    className="bg-white dark:bg-zinc-100 text-zinc-500 rounded-full px-2 py-0.5 text-[11px] tabular-nums"
+                    className="bg-white dark:bg-zinc-100 text-zinc-700 rounded-full px-2 py-0.5 text-xs tabular-nums"
                     title={filtrando && leads.length !== total ? `${leads.length} de ${total} con los filtros actuales` : undefined}
                   >
                     {filtrando && leads.length !== total ? `${leads.length}/${total}` : leads.length}
@@ -337,23 +341,23 @@ export default function Pipeline() {
                       aria-expanded
                       aria-label={`Plegar ${m.l}`}
                       title={`Plegar ${m.l}`}
-                      className="h-5 w-5 text-zinc-400"
+                      className="h-8 w-8 text-zinc-600"
                     >
-                      <ChevronsLeftRight size={13} aria-hidden="true" />
+                      <ChevronsLeftRight size={16} aria-hidden="true" />
                     </Button>
                   )}
                 </span>
               </div>
               {/* Siempre ocupa su línea: así las tarjetas de todas las columnas parten a la misma altura. */}
-              <div className="mb-2 h-4 px-1 text-[11px] text-amber-700 dark:text-amber-300 tabular-nums" title={estancados ? `Sin movimiento hace más de ${DIAS_ESTANCADO} días` : undefined}>
+              <div className="mb-2 h-4 px-1 text-xs text-amber-800 dark:text-amber-300 tabular-nums" title={estancados ? `Sin movimiento hace más de ${DIAS_ESTANCADO} días` : undefined}>
                 {estancados > 0 && `${estancados} ${estancados === 1 ? 'estancado' : 'estancados'}`}
               </div>
               <motion.div className="space-y-2 min-h-[60px]" variants={staggerDense()}>
-                {leads.map((r) => {
+                {leads.slice(0, tope).map((r) => {
                   const identity = leadIdentity(r)
                   const dias = diasSinMovimiento(r, ahora)
                   const quieto = estaEstancado(r, ahora)
-                  const linea = [identity.company, identity.phone].filter(Boolean).join(' · ')
+                  const linea = [identity.company, identity.phone !== identity.title && identity.phone].filter(Boolean).join(' · ')
                   return (
                   <motion.div
                     key={r.key}
@@ -375,16 +379,16 @@ export default function Pipeline() {
                     />
                     <div className="flex justify-between items-start gap-2">
                       <div className={'min-w-0 break-words font-semibold leading-snug ' + (compact ? 'text-sm' : '')}>{identity.title}</div>
-                      <span className="font-extrabold tabular-nums" style={{ color: scoreColor(r.score) }} title="Puntaje">{r.score ?? '—'}</span>
+                      {r.score != null && <span className="font-extrabold tabular-nums" style={{ color: scoreColor(r.score) }} title="Puntaje">{r.score}</span>}
                     </div>
-                    {linea && <div className="text-xs text-zinc-500 mt-1 break-words">{linea}</div>}
+                    {linea && <div className="text-xs text-zinc-600 mt-1 break-words">{linea}</div>}
                     {/* Va en ambas densidades: son 4px y en compacto es lo único que
                         queda del recorrido, que es justo cuando más se agradece. */}
                     <LeadRoute lead={r} compact />
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
                       {dias != null ? (
                         <span
-                          className={'inline-flex items-center gap-1 whitespace-nowrap text-[11px] tabular-nums ' + (quieto ? 'text-amber-700 dark:text-amber-300 font-medium' : 'text-zinc-400')}
+                          className={'inline-flex items-center gap-1 whitespace-nowrap text-xs tabular-nums ' + (quieto ? 'text-amber-800 dark:text-amber-300 font-medium' : 'text-zinc-600')}
                           title={quieto ? `Sin movimiento hace más de ${DIAS_ESTANCADO} días` : 'Último movimiento'}
                         >
                           {quieto && <Clock size={11} aria-hidden="true" />}
@@ -396,10 +400,16 @@ export default function Pipeline() {
                           y sin esto el teclado no tendría cómo mover un lead. */}
                       <StageSelect value={r.stage} onClick={(e) => e.stopPropagation()} onChange={(e) => move(r.key, e.target.value)}
                         draggable={false}
-                        aria-label={`Etapa de ${identity.title}`} className="max-w-full py-0.5 pl-2 pr-6 text-[11px] max-md:min-h-9" />
+                        aria-label={`Etapa de ${identity.title}`} className="max-w-full min-h-8 py-1 pl-2.5 pr-7 text-xs max-md:min-h-11" />
                     </div>
                   </motion.div>
                 )})}
+                {leads.length > tope && (
+                  <Button variant="soft" type="button" className="w-full text-xs"
+                    onClick={() => setMostradas((v) => ({ ...v, [stage]: tope + POR_COLUMNA }))}>
+                    Ver {Math.min(POR_COLUMNA, leads.length - tope)} más de {leads.length - tope}
+                  </Button>
+                )}
                 {leads.length === 0 && arrastrando && (
                   <div className="text-[12px] text-zinc-500 text-center py-6 border border-dashed border-zinc-300 rounded-xl">
                     Suelta aquí

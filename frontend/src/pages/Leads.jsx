@@ -101,12 +101,15 @@ export default function Leads() {
   const total = data?.pages[0]?.total ?? 0
   const needle = q.trim().toLowerCase()
   const filtrados = needle
-    ? leads.filter((r) => [leadIdentity(r).title, r.company, r.role, r.email, r.phone].some((x) => typeof x === 'string' && x.toLowerCase().includes(needle)))
+    ? leads.filter((r) => [leadIdentity(r).title, leadIdentity(r).phone, r.company, r.role, r.email, r.phone].some((x) => typeof x === 'string' && x.toLowerCase().includes(needle)))
     : leads
   /* Se comparan normalizados porque el nombre viaja por dos caminos distintos (la
      corrida y el CRM) y basta una mayúscula o un espacio de más para que el mismo lead
      se cuele dos veces. */
   const ocupadas = new Set(enVivo.map((e) => (e || '').trim().toLowerCase()))
+  // El puntaje solo lo pone «Buscar leads»: a quien escribió por WhatsApp no se le califica.
+  const conPuntaje = leads.some((r) => r.score != null)
+  const columnasTabla = conPuntaje ? 4 : 3
   const rows = ocupadas.size
     ? filtrados.filter((r) => !ocupadas.has((r.company || '').trim().toLowerCase()))
     : filtrados
@@ -115,7 +118,7 @@ export default function Leads() {
     <motion.div className="workspace-page" initial="hidden" animate="show" variants={rise}>
       <motion.div variants={fade}>
         <WorkspaceHero eyebrow="CRM" title={`Leads de ${clientLabel(client)}`}
-          description="Posibles clientes del negocio, con su puntaje y la etapa en que va cada uno."
+          description="Posibles clientes del negocio y la etapa en que va cada uno."
           icon={Users}
           aside={!isLoading && !error ? { label: 'Leads registrados', value: total.toLocaleString('es-CL'), detail: group === 'todos' ? 'En todas las etapas' : 'Solo ' + GROUPS.find((g) => g.value === group)?.label.toLowerCase() } : undefined} />
       </motion.div>
@@ -155,18 +158,19 @@ export default function Leads() {
                 <TableRow className="hover:bg-transparent">
                   <TableHead scope="col" className="px-3 py-3 whitespace-normal sm:px-4">Nombre y empresa</TableHead>
                   <TableHead scope="col" className="hidden px-4 py-3 whitespace-normal lg:table-cell">Contacto</TableHead>
-                  <TableHead scope="col" className="hidden w-24 px-3 py-3 whitespace-normal sm:table-cell">Puntaje</TableHead>
-                  <TableHead scope="col" className="w-[10.25rem] px-2 py-3 whitespace-normal sm:w-40 sm:px-4">Etapa</TableHead>
+                  {conPuntaje && <TableHead scope="col" className="hidden w-24 px-3 py-3 whitespace-normal sm:table-cell">Puntaje</TableHead>}
+                  <TableHead scope="col" className="w-[11rem] px-2 py-3 whitespace-normal sm:w-48 sm:px-4">Etapa</TableHead>
                 </TableRow>
               </TableHeader>
               <MotionTableBody variants={staggerDense()} initial="hidden" animate="show">
                 {isLoading && [0, 1, 2, 3, 4].map((i) => (
                   <TableRow key={i} aria-hidden="true">
-                    <TableCell colSpan={4} className="p-4"><Skeleton className="h-5 w-full" /></TableCell>
+                    <TableCell colSpan={columnasTabla} className="p-4"><Skeleton className="h-5 w-full" /></TableCell>
                   </TableRow>
                 ))}
                 {!isLoading && !error && rows.map((r) => {
                   const identity = leadIdentity(r)
+                  const contacto = identity.email || identity.phone || '—'
                   return (
                     <MotionTableRow key={r.key} variants={fade} onClick={() => openLead(r.key)}
                       className="cursor-pointer focus-within:bg-[color-mix(in_oklab,var(--neu-text)_6%,transparent)]">
@@ -177,28 +181,29 @@ export default function Leads() {
                           <span className="[overflow-wrap:anywhere]">{identity.title}</span>
                           <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-gold-deep" />
                         </Button>
+                        {identity.unnamed && <div className="text-xs text-zinc-600">Aún no dice su nombre</div>}
                         {identity.company && <div className="text-xs text-zinc-600 [overflow-wrap:anywhere]">{identity.company}</div>}
                         {r.role && <div className="text-xs text-zinc-600 [overflow-wrap:anywhere]">{r.role}</div>}
-                        <div className="mt-1 text-xs text-zinc-600 [overflow-wrap:anywhere] lg:hidden">{r.email || r.phone || '—'}</div>
+                        <div className="mt-1 text-xs text-zinc-600 [overflow-wrap:anywhere] lg:hidden">{contacto !== identity.title && contacto}</div>
                       </TableCell>
-                      <TableCell className="hidden px-4 py-3 whitespace-normal text-zinc-600 [overflow-wrap:anywhere] lg:table-cell">{r.email || r.phone || '—'}</TableCell>
-                      <TableCell className="hidden px-3 py-3 font-semibold tabular-nums sm:table-cell"><LeadScore value={r.score} /></TableCell>
+                      <TableCell className="hidden px-4 py-3 whitespace-normal text-zinc-600 [overflow-wrap:anywhere] lg:table-cell">{contacto}</TableCell>
+                      {conPuntaje && <TableCell className="hidden px-3 py-3 font-semibold tabular-nums sm:table-cell"><LeadScore value={r.score} /></TableCell>}
                       <TableCell className="px-2 py-3 whitespace-normal sm:px-4" onClick={(e) => e.stopPropagation()}>
-                        <StageSelect className="min-h-9 max-w-full pl-2 pr-6" value={r.stage} onChange={(e) => move(r.key, e.target.value)} aria-label={`Etapa de ${identity.title}`} />
-                        <div className="mt-1 px-1 text-xs tabular-nums text-zinc-600 sm:hidden">Puntaje <LeadScore value={r.score} /></div>
+                        <StageSelect className="min-h-9 max-w-full pl-2.5 pr-6" value={r.stage} onChange={(e) => move(r.key, e.target.value)} aria-label={`Etapa de ${identity.title}`} />
+                        {r.score != null && <div className="mt-1 px-1 text-xs tabular-nums text-zinc-600 sm:hidden">Puntaje <LeadScore value={r.score} /></div>}
                       </TableCell>
                     </MotionTableRow>
                   )
                 })}
                 {!isLoading && error && (
-                  <TableRow><TableCell colSpan={4} className="px-4 py-10 text-center whitespace-normal">
+                  <TableRow><TableCell colSpan={columnasTabla} className="px-4 py-10 text-center whitespace-normal">
                     <p role="alert" className="text-rose-600 font-medium">No se pudieron cargar los leads.</p>
                     <p className="mt-1 text-zinc-600">{errorText(error)}</p>
                     <Button variant="soft" className="mt-3" onClick={() => refetch()}>Reintentar</Button>
                   </TableCell></TableRow>
                 )}
                 {!isLoading && !error && rows.length === 0 && (
-                  <TableRow><TableCell colSpan={4} className="px-4 py-10 text-center whitespace-normal text-zinc-600">
+                  <TableRow><TableCell colSpan={columnasTabla} className="px-4 py-10 text-center whitespace-normal text-zinc-600">
                     {filtrados.length ? 'Los contactos que coinciden aparecen arriba, en la búsqueda en curso.'
                       : needle ? <>
                         <p>Ningún contacto cargado coincide con «{q.trim()}».{hasNextPage && ' Puede estar entre los que faltan por cargar.'}</p>

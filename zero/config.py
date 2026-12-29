@@ -1342,6 +1342,24 @@ WHATSAPP_ENGINE = {
     },
 }
 
+# Motor gratuito de las tareas del panel (Buscar leads y Vender), 2026-12-29. Misma cuenta
+# de Groq que el respaldo de WhatsApp pero OTRO modelo: Groq lleva el cupo por modelo, así
+# que una búsqueda no le quita respuestas a los clientes. Medido ese día con datos
+# inventados: 8 empresas calificadas en 1,1 s. Cupo: 8 000 tokens por minuto y 100
+# solicitudes al día (una búsqueda usa hasta 3).
+PANEL_ENGINE = {
+    "enabled": True,
+    "base_url": "https://api.groq.com/openai/v1",
+    "model": "openai/gpt-oss-20b",
+    "key_env": "GROQ_API_KEY",
+    "timeout_s": 60.0,
+    "max_tokens": 3000,        # Groq lo descuenta del cupo por minuto
+    "reasoning_effort": "low",
+    # Una búsqueda corre en segundo plano y puede esperar a que se libere el minuto.
+    "max_wait_s": 65.0,
+    "retries": 2,
+}
+
 # Motor de la prueba diaria de reglas (scripts/probar-agente.py): "cloud" = la nube gratis,
 # que es el respaldo real de WhatsApp; "local" = Ollama, apagado desde el 2026-11-08.
 # No prueba a Claude, que es quien contesta: cada corrida saldría del saldo de los clientes.
@@ -1898,6 +1916,25 @@ def project_funnel(contacted: int, rates: Dict[str, Any], deal_value: float) -> 
         "expected_wins": round(wins, 2),
         "expected_pipeline_clp": round(wins * deal_value, 2),
         "_rates_used": {"reply_rate": reply, "meeting_rate": meeting, "win_rate": win},
+    }
+
+
+def project_pipeline(counts: Dict[str, int], rates: Dict[str, Any], deal_value: float) -> Dict[str, float]:
+    """Proyección desde la etapa en que está HOY cada contacto (aritmética pura).
+
+    A cada uno se le aplican solo los pasos que le faltan: quien ya respondió no vuelve a
+    pasar por la tasa de respuesta. Los cerrados no se proyectan."""
+    base = project_funnel(0, rates, deal_value)["_rates_used"]
+    waiting = counts.get("contacted", 0) + counts.get("nurturing", 0)
+    replies = waiting * base["reply_rate"]
+    meetings = (replies + counts.get("replied", 0)) * base["meeting_rate"]
+    wins = (meetings + counts.get("meeting", 0)) * base["win_rate"]
+    return {
+        "expected_replies": round(replies, 1),
+        "expected_meetings": round(meetings, 1),
+        "expected_wins": round(wins, 2),
+        "expected_pipeline_clp": round(wins * deal_value, 2),
+        "_rates_used": base,
     }
 
 

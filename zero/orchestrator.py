@@ -1230,19 +1230,29 @@ class Zero:
         # 2) QUALIFY ----------------------------------------------------------
         self.memory.set_stage(client_id, "qualify")
         self._avisar(on_progress, fase="calificando")
-        qual = self.dispatch("QUALIFIER", TaskPayload(
-            agent="QUALIFIER", client_id=client_id, client_tier=tier,
-            instructions="Califica e identifica fit ICP (0-100) para estos leads.",
-            data={
-                "leads": [l.to_dict() for l in raw_leads],
-                "icp": icp,
-                "scoring": cfg["scoring"],
-            },
-            constraints=Constraints(max_items=max_items, channels=channels),
-        ))
+        if not raw_leads:   # nada que calificar: sin llamada al modelo
+            qual = AgentResponse("", "QUALIFIER", "done", {"leads": []}, "")
+        else:
+            qual = self.dispatch("QUALIFIER", TaskPayload(
+                agent="QUALIFIER", client_id=client_id, client_tier=tier,
+                instructions="Califica e identifica fit ICP (0-100) para estos leads.",
+                data={
+                    # Sin los campos vacíos: con `"score": null` en la entrada, el modelo lo
+                    # repetía al final de su respuesta y ese nulo borraba el puntaje.
+                    "leads": [{k: v for k, v in l.to_dict().items() if v not in (None, "", [])}
+                              for l in raw_leads],
+                    "icp": icp,
+                    "scoring": cfg["scoring"],
+                },
+                constraints=Constraints(max_items=max_items, channels=channels),
+            ))
         if qual.status == "error":
             return self._fail(client_id, "qualify", qual)
         scored = _merge_qualifier_scores(raw_leads, qual.result.get("leads", []))
+        if raw_leads and all(lead.score is None for lead in scored):
+            # Sin puntajes no hay calificación: descartar a todos culparía a las empresas.
+            qual.notes = "La IA no devolvió puntajes, así que no se descartó ni guardó ninguna empresa."
+            return self._fail(client_id, "qualify", qual)
         for lead in scored:
             self._avisar(on_progress, empresa=lead.company, etapa="calificada",
                          score=lead.score)
@@ -1253,6 +1263,7 @@ class Zero:
 
         # 4) OUTREACH (first touch) ------------------------------------------
         messages: List[Dict[str, Any]] = []
+        outreach_error = ""
         if write_outreach and qualified:
             self.memory.set_stage(client_id, "outreach")
             self._avisar(on_progress, fase="escribiendo")
@@ -1270,7 +1281,10 @@ class Zero:
                       "knowledge": client_data(self.memory, client_id).knowledge()[:4000]},
                 constraints=Constraints(channels=channels),
             ))
-            if out.status != "error":
+            if out.status == "error":   # las empresas calificadas ya quedaron en el CRM
+                outreach_error = (f"Se guardaron {len(qualified)} empresas calificadas, pero la IA no "
+                                  f"escribió sus mensajes: {out.notes or 'sin detalle'}")
+            else:
                 messages = out.result.get("messages", [])
                 for m in messages:
                     self._avisar(on_progress, empresa=m.get("company"), etapa="lista",
@@ -1292,6 +1306,7 @@ class Zero:
         deliverable = {
             "client_id": client_id,
             "tier": tier,
+            **({"outreach_error": outreach_error} if outreach_error else {}),
             "query": query,
             "summary": {
                 "discovered": len(raw_leads),
@@ -2217,12 +2232,15 @@ class Zero:
             rec["name"] = names[str(rec["campaign_id"])]
         return resp.result
 
-    def write_pitch(self, prospect: Dict[str, Any], notes: str = "") -> Dict[str, Any]:
-        """PITCHWRITER redacta un pitch de venta creativo y personalizado (anti-plantilla)."""
+    def write_pitch(self, prospect: Dict[str, Any], notes: str = "",
+                    seller: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        """PITCHWRITER redacta un pitch de venta creativo y personalizado (anti-plantilla).
+        `seller` = {name, offer} del negocio que escribe; sin él se vende ASXUM."""
         resp = self.dispatch("PITCHWRITER", TaskPayload(
             agent="PITCHWRITER", client_id="", client_tier="",
             instructions="Escribe un pitch de venta creativo, personalizado y distinto cada vez.",
-            data={"prospect": prospect or {}, "notes": notes or ""},
+            data={"prospect": prospect or {}, "notes": notes or "",
+                  **({"seller": seller} if seller else {})},
         ))
         return resp.result if resp.status != "error" else {"subject": "", "body": ""}
 

@@ -84,6 +84,7 @@ export default function Equipo() {
   })
   const users = data?.users || []
   const configured = data?.configured
+  const sinNube = data && configured && data.cloud_ok === false
 
   return (
     <motion.div className="workspace-page" initial="hidden" animate="show" variants={rise}>
@@ -91,7 +92,7 @@ export default function Equipo() {
         <WorkspaceHero eyebrow="Administración" title="Equipo"
           description="Revisa las cuentas del dashboard, sus roles, actividad reciente y trabajo pendiente."
           icon={ShieldCheck}
-          aside={{ label: 'Miembros registrados', value: data ? users.length : '—', detail: 'Administra el acceso desde cada perfil' }} />
+          aside={{ label: 'Miembros registrados', value: data ? users.length : '—', detail: sinNube ? 'Solo las cuentas de este servidor' : 'Con acceso al dashboard' }} />
       </motion.div>
 
       <section className="workspace-section">
@@ -100,21 +101,20 @@ export default function Equipo() {
 
       {gate}
 
-      {data && !configured && (
+      {sinNube && (
         <motion.div variants={fade}>
-          <Card className="p-4 flex items-start gap-3 bg-amber-50/60 border-amber-200">
-          <AlertTriangle size={17} className="text-amber-700 shrink-0 mt-0.5" />
-          <div className="text-sm text-amber-800">
-            Falta conectar Supabase (URL + key) para ver las cuentas reales — sin eso este panel
-              no tiene de dónde leer.
+          <Card role="status" className="p-4 flex items-start gap-3 bg-amber-50/60 border-amber-200">
+            <AlertTriangle size={17} aria-hidden="true" className="text-amber-700 shrink-0 mt-0.5" />
+            <div className="text-sm text-amber-800">
+              La base de cuentas en la nube no respondió. Aquí están las cuentas de este servidor; puede haber otras en la nube.
             </div>
           </Card>
         </motion.div>
       )}
 
-      {data && configured && !users.length && (
+      {data && !sinNube && !users.length && (
         <Card className="p-5 text-sm text-zinc-500">
-          Aún no hay cuentas en Supabase Auth. Cuando alguien se registre, aparecerá aquí para asignarle un rol.
+          Aún no hay cuentas creadas.
         </Card>
       )}
 
@@ -136,11 +136,12 @@ export default function Equipo() {
                       <Circle size={7} className="fill-emerald-500 text-emerald-500" /> en línea
                     </span>
                   ) : (
-                    <span className="text-[11px] text-zinc-400">visto {timeAgo(u.last_seen_here ? new Date(u.last_seen_here * 1000).toISOString() : null)}</span>
+                    <span className="text-xs text-zinc-600">{u.last_seen_here ? `visto ${timeAgo(new Date(u.last_seen_here * 1000).toISOString())}` : 'sin actividad reciente'}</span>
                   )}
                 </div>
-                <div className="text-xs text-zinc-400 truncate mt-0.5">
-                  {u.email} · cuenta creada {timeAgo(u.created_at)} · último login {timeAgo(u.last_sign_in_at)}
+                <div className="text-xs text-zinc-600 truncate mt-0.5">
+                  {u.local ? (u.email ? `Entra con contraseña o Google (${u.email})` : 'Entra con usuario y contraseña')
+                    : <>{u.email} · cuenta creada {timeAgo(u.created_at)} · último login {timeAgo(u.last_sign_in_at)}</>}
                 </div>
                 {!u.role && (
                   <div className="text-xs text-amber-700 font-medium mt-1">Sin rol asignado — no puede usar el dashboard todavía.</div>
@@ -158,7 +159,7 @@ export default function Equipo() {
                           aria-label="Horas activas de la semana"
                           aria-valuenow={Math.round(Math.min(100, (u.week_hours / u.week_goal_hours) * 100) || 0)}
                           className="flex-1 h-2" />
-                        <span className="text-[11px] text-zinc-400 tabular-nums shrink-0">
+                        <span className="text-xs text-zinc-600 tabular-nums shrink-0">
                           {u.week_hours.toFixed(1)}/{u.week_goal_hours}h esta semana
                         </span>
                       </div>
@@ -166,6 +167,12 @@ export default function Equipo() {
                   </div>
                 )}
               </div>
+              {u.local ? (
+                <div className="w-full sm:w-auto sm:max-w-52 shrink-0 text-sm sm:text-right">
+                  <div className="font-semibold text-zinc-800">{ROLE_LABELS[u.role] || u.role || 'Sin acceso'}</div>
+                  <div className="text-xs text-zinc-600">Se cambia en el servidor</div>
+                </div>
+              ) : (
               <Select
                 value={u.role || ''}
                 onChange={(e) => setCambio({ user: u, role: e.target.value || null })}
@@ -179,8 +186,12 @@ export default function Equipo() {
                 <option value="cco">{ROLE_LABELS.cco}</option>
                 <option value="operador">{ROLE_LABELS.operador}</option>
               </Select>
+              )}
               </div>
-              {u.role === 'operador' && (
+              {u.local && u.clients.length > 0 && (
+                <p className="mt-3 pt-3 border-t border-zinc-100 text-sm text-zinc-600">Negocios: {u.clients.map(clientLabel).join(', ')}</p>
+              )}
+              {!u.local && u.role === 'operador' && (
                 <fieldset className="mt-3 pt-3 border-t border-zinc-100" disabled={setClients.isPending}>
                   <legend className="text-xs font-medium text-zinc-500 mb-1.5">
                     Clientes asignados: {(u.clients || []).length ? u.clients.map(clientLabel).join(', ') : 'ninguno (no verá ningún cliente)'}
@@ -197,7 +208,7 @@ export default function Equipo() {
                       )
                     })}
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-2">Los cambios de clientes aplican al próximo inicio de sesión (hasta 1 hora).</p>
+                  <p className="text-xs text-zinc-600 mt-2">Los cambios de clientes aplican al próximo inicio de sesión (hasta 1 hora).</p>
                 </fieldset>
               )}
             </Card>
