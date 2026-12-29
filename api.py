@@ -180,6 +180,7 @@ _ROLE_ALLOWED: dict = {
         ("POST", "/api/whatsapp/web"),    # responder en un chat abierto
         ("POST", "/api/whatsapp"),        # /whatsapp/simulate — probar el chat
         ("GET", "/api/emails"),           # Vender.jsx
+        ("GET", "/api/icp"),              # Vender.jsx: qué ofrece el negocio
         ("POST", "/api/pitch"),           # Vender.jsx — compose/generate/send
         ("GET", "/api/campaigns"),        # Campañas.jsx
         ("POST", "/api/campaigns"),       # sync-leads
@@ -543,21 +544,28 @@ def _pending_work(role: Optional[str], crm) -> Optional[int]:
 def team():
     """Panel de equipo — SOLO admin (sin entrada en _ROLE_ALLOWED, fail-closed
     igual que el resto). Junta las cuentas reales de Supabase Auth (quién
-    existe, qué rol tiene o si no tiene ninguno todavía) con la aproximación
+    existe, qué rol tiene o si no tiene ninguno todavía) y las cuentas locales
+    del servidor con la aproximación
     de presencia de este proceso (`_LAST_SEEN`/`ActivityLog`) para mostrar
     quién está activo, cuántas horas lleva esta semana, y cuánto trabajo
     pendiente tiene según su rol. `configured=False` si no hay
-    SUPABASE_URL/KEY — nunca un 500 por eso, el modelo local por-persona no
-    tiene este panel."""
+    SUPABASE_URL/KEY — nunca un 500 por eso."""
     import time
-    from zero.auth import list_supabase_users
-    users = list_supabase_users()
+    from zero.auth import fetch_supabase_users, local_accounts
+    configured = bool(os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_KEY"))
+    nube = fetch_supabase_users() if configured else None
+    # Las cuentas locales (users.json) se administran en el servidor: aquí solo se ven.
+    users = (nube or []) + [{
+        "id": f"local:{c['username']}", "local": True, "email": c["google_email"],
+        "username": c["username"], "full_name": c["username"], "role": c["role"],
+        "clients": c["clients"], "created_at": None, "last_sign_in_at": None,
+    } for c in local_accounts()]
     now = time.time()
     log = _activity_log()
     crm = _crm()
     out = []
     for u in users:
-        key = u.get("email")
+        key = u["username"] if u.get("local") else u.get("email")
         role = u.get("role")
         last_seen_ts = _LAST_SEEN.get(key)
         week_hours = log.week_hours(key, as_of=now) if key else 0.0
@@ -570,7 +578,8 @@ def team():
             "pending_work": _pending_work(role, crm),
         })
     out.sort(key=lambda u: u.get("created_at") or "")
-    return {"users": out, "configured": bool(os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_KEY"))}
+    # `cloud_ok` distingue «la nube no respondió» de «no hay cuentas en la nube».
+    return {"users": out, "configured": configured, "cloud_ok": nube is not None}
 
 
 class SetRole(BaseModel):
@@ -1673,6 +1682,31 @@ def _agents_best(source=None):
     raise _sin_motor("Esta operación")
 
 
+def _panel_backend(esperar: bool = False):
+    """El motor gratuito del panel (config.PANEL_ENGINE), o None si está apagado o sin key.
+    `esperar`: solo para trabajo en segundo plano; una persona mirando no espera 65 s."""
+    from zero.config import PANEL_ENGINE as cfg
+    from zero.backends import PanelBackend
+    key = (os.environ.get(cfg["key_env"]) or "").strip()
+    if not cfg["enabled"] or not key:
+        return None
+    return PanelBackend(model=cfg["model"], base_url=cfg["base_url"], api_key=key,
+                        timeout=cfg["timeout_s"], max_tokens_cap=cfg["max_tokens"],
+                        reasoning_effort=cfg["reasoning_effort"],
+                        retries=cfg["retries"] if esperar else 0,
+                        max_wait=cfg["max_wait_s"] if esperar else 0.0)
+
+
+def _agents_panel():
+    """Solo el motor gratuito: la pantalla promete que no cuesta, así que sin él hay 503."""
+    backend = _panel_backend()
+    if backend is None:
+        if _mock_permitido():
+            return build_agents(mock=True), "mock"
+        raise HTTPException(status_code=503, detail="El motor gratuito no está configurado en el servidor (GROQ_API_KEY).")
+    return build_agents(backend=backend, mock=False), "live"
+
+
 def _whatsapp_local_model() -> str:
     """Choose the WhatsApp model without changing other local-agent workloads."""
     from zero.config import WHATSAPP_ENGINE
@@ -1953,14 +1987,15 @@ def _agents_campaigns(client: str):
     return build_agents(backend=CampaignsBackend(key, client), mock=False), "live"
 
 
-def _agent_op(fn, memory=None, crm=None, *, require_live=False, campaigns_client=None):
+def _agent_op(fn, memory=None, crm=None, *, require_live=False, campaigns_client=None, motor=None):
     """Devuelve (resultado, modo). Solo la suite puede habilitar el respaldo
     de prueba. Con require_live se excluye incluso en ese entorno.
 
     `mode` tiene que llegar visible a la pantalla: es lo que impide presentar un
     borrador de prueba como real (lo ata `frontend/src/lib/modo-visible.test.js`)."""
     mem = memory if memory is not None else make_memory(STATE_PATH)
-    agents, mode = _agents_campaigns(campaigns_client) if campaigns_client else _agents_best()
+    agents, mode = (_agents_campaigns(campaigns_client) if campaigns_client
+                    else motor() if motor else _agents_best())
     if require_live and mode != "live":
         raise _sin_motor("El análisis de campañas")
     try:
@@ -2639,6 +2674,11 @@ def _pipeline_agents(provider=None, source=None):
     """Fija el motor de esta búsqueda sin alterar la selección de otras operaciones."""
     if provider is None:
         return _agents_best(source=source)  # clientes anteriores de la API
+    if provider == "groq":
+        backend = _panel_backend(esperar=True)
+        if backend is None:
+            raise HTTPException(status_code=503, detail="El motor gratuito no está configurado en el servidor (GROQ_API_KEY).")
+        return build_agents(backend=backend, mock=False, source=source), "live"
     from zero.backends import AnthropicBackend, LocalBackend, OpenAIBackend
 
     required = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
@@ -2667,7 +2707,7 @@ def _pipeline_agents(provider=None, source=None):
 
 
 class RunRequest(BaseModel):
-    provider: Optional[Literal["openai", "anthropic", "qwen"]] = None
+    provider: Optional[Literal["groq", "openai", "anthropic", "qwen"]] = None
     client: str
     query: str
     tier: str = "GROWTH"
@@ -2782,7 +2822,11 @@ def start_pipeline(req: RunRequest, tareas: BackgroundTasks, request: Request):
                                     icp=req.icp, auto_send=auto_send,
                                     on_progress=avisar)
             out["mode"] = mode
-            runs.terminar(run_id, resumen=out.get("summary"))
+            # `run_pipeline` no lanza si falla una etapa: lo dice en `error`/`notes`.
+            fallo = out.get("error")
+            runs.terminar(run_id, resumen=out.get("summary"),
+                          error=(out.get("notes") or f"falló la etapa {fallo}") if fallo
+                          else out.get("outreach_error") or "")
         except Exception as e:   # noqa: BLE001 — corre sin nadie mirando la excepción
             # Sin esto, un pipeline que revienta deja la corrida "corriendo" para
             # siempre y el dashboard girando un spinner que no termina nunca.
@@ -3029,13 +3073,34 @@ class PitchGen(BaseModel):
     name: Optional[str] = None
     company: Optional[str] = None
     notes: Optional[str] = None
+    client: Optional[str] = None   # el negocio que escribe
+    offer: Optional[str] = None    # qué ofrece, en palabras de quien escribe
 
 
 @app.post("/api/pitch/generate")
-def pitch_generate(body: PitchGen):
-    """Genera un pitch con IA (creativo, distinto cada vez). Mock varía; con modelo
-    (Anthropic o local) es de verdad creativo."""
-    res, mode = _agent_op(lambda z: z.write_pitch({"name": body.name, "company": body.company}, body.notes or ""))
+def pitch_generate(request: Request, body: PitchGen):
+    """Redacta el correo con el motor gratuito del panel, a nombre del negocio elegido."""
+    seller = None
+    if body.client:
+        _require_client(request, body.client)
+        memory = make_memory(STATE_PATH)
+        if body.client not in memory.clients:
+            raise HTTPException(status_code=404, detail="cliente no encontrado")
+        # Solo lo que escribió la persona o el perfil comercial guardado: el resto de los
+        # datos del negocio no sale hacia el motor.
+        offer = ((body.offer or "").strip() or
+                 str((memory.get_client_icp(body.client) or {}).get("sells") or "").strip())
+        if not offer:
+            raise HTTPException(status_code=400, detail="Escribe qué ofrece el negocio para poder redactar el correo.")
+        seller = {"name": CLIENT_DISPLAY_NAMES.get(body.client, body.client), "offer": offer[:600]}
+    try:
+        res, mode = _agent_op(lambda z: z.write_pitch({"name": body.name, "company": body.company},
+                                                      body.notes or "", seller=seller), motor=_agents_panel)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=503, detail=(
+            "La IA no respondió. Espera un minuto y vuelve a intentarlo, o escribe el correo a mano.")) from None
     return {"subject": res.get("subject", ""), "body": res.get("body", ""), "mode": mode}
 
 
@@ -3885,15 +3950,11 @@ def conversation(request: Request, client: str, lead: str, limit: int = 50):
 
 @app.get("/api/forecast")
 def forecast(client: str):
-    crm = make_crm(CRM_PATH)
-    memory = make_memory(STATE_PATH)
-    tier = memory.clients.get(client, {}).get("tier", "GROWTH")
-    memory.register_client(client, tier)
-    # ANALYST solo propone tasas (la aritmética es determinista) — con fallback a
-    # mock está bien: nunca inventa datos, solo comenta.
-    res, mode = _agent_op(lambda z: z.forecast(client), memory=memory, crm=crm)
-    res["mode"] = "base_rates" if res.get("rate_source") == "base_rates" else mode
-    return res
+    """Proyección desde la etapa actual de cada contacto. Solo lee: no llama a ningún
+    modelo ni escribe estado (abrir la página gastaba una llamada y fallaba, 2026-12-29)."""
+    from zero.forecast import from_counts
+    return {"client_id": client, "forecast": from_counts(make_crm(CRM_PATH).counts(client)),
+            "mode": "base_rates"}
 
 
 # --- funciones programadas (fase 2 de 3: registro + ejecución manual sobre

@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from unittest import mock
 import os
 import unittest
@@ -7,6 +8,9 @@ from tests.test_paver_order_review import _chat, PHONE, BOT, CHAT, GROUP, LOCATI
 from tests.test_losetas_review import KNOWLEDGE
 from zero.losetas_review import handle_review_message
 
+
+# Siempre futura: con «28/12» escrito a mano, la suite quedó en rojo el 29.
+FECHA = f"{datetime.now() + timedelta(days=7):%d/%m}"
 
 # La pregunta de fecha del primer presupuesto del día (zero/losetas_daily_date.py) manda
 # un mensaje aparte a «Losetas Diego»; aquí se cuentan solo los envíos al grupo de revisión.
@@ -50,9 +54,9 @@ class OrderChangesTest(unittest.TestCase):
         self.inbound("mejor gris y lo retiro yo")
         self.assertEqual(self.group.call_count, 2)
         self.review("g1", "ok")
-        self.review("g1", "retiro\nfecha 28/12")
+        self.review("g1", f"retiro\nfecha {FECHA}")
         self.assertEqual(self.group.call_count, 2)
-        self.review("g2", "fecha 28/12")
+        self.review("g2", f"fecha {FECHA}")
         budget = self.group.call_args_list[2].args[-1]
         for value in ("Gris", "Gregoriano", "Retiro en fábrica: sin costo", "$384.000", "$374.000"):
             self.assertIn(value, budget)
@@ -61,7 +65,7 @@ class OrderChangesTest(unittest.TestCase):
         self.order()
         self.inbound("ya transferí las diez lucas")
         self.assertIn("verificar", self.zero._deliver.call_args.args[3]["body"].lower())
-        self.review("g1", "retiro\nfecha 28/12")
+        self.review("g1", f"retiro\nfecha {FECHA}")
         self.assertEqual(self.group.call_count, 2)
         self.assertNotIn("Abono para confirmar", self.group.call_args.args[-1])
         self.review("g1", "abono confirmado $10.000")
@@ -80,7 +84,7 @@ class OrderChangesTest(unittest.TestCase):
         self.zero._deliver.reset_mock()
         self.inbound("ya transferí las diez lucas")
         self.zero._deliver.assert_not_called()
-        self.review("g1", "retiro\nfecha 28/12")
+        self.review("g1", f"retiro\nfecha {FECHA}")
         self.assertEqual(self.group.call_count, 2)
         self.assertNotIn("Abono para confirmar", self.group.call_args.args[-1])
 
@@ -89,7 +93,7 @@ class OrderChangesTest(unittest.TestCase):
         self.group.side_effect = RuntimeError("envío incierto")
         self.inbound("mejor gris y lo retiro yo")
         self.group.reset_mock()
-        self.review("g1", "retiro\nfecha 28/12")
+        self.review("g1", f"retiro\nfecha {FECHA}")
         self.group.assert_not_called()
         self.assertTrue(any("reemplazo" in str(gap) for gap in self.mem.list_knowledge_gaps("losetaschile")))
 
@@ -101,7 +105,7 @@ class OrderChangesTest(unittest.TestCase):
         self.assertEqual(self.group.call_count, 1)
         self.inbound("Agréguele otra corrida de pastelones")
         self.assertIn("un lado", self.zero._deliver.call_args.args[3]["body"])
-        self.review("g1", "retiro\nfecha 28/12")
+        self.review("g1", f"retiro\nfecha {FECHA}")
         self.assertEqual(self.group.call_count, 1)
         self.inbound("solo en la curva")
         self.assertIn("foto", self.zero._deliver.call_args.args[3]["body"].lower())
@@ -119,5 +123,5 @@ class OrderChangesTest(unittest.TestCase):
         for text in ORDER:
             self.inbound(text)
         self.inbound("¿Cuánto sale otra corrida?")
-        self.review("g1", "retiro\nfecha 28/12")
+        self.review("g1", f"retiro\nfecha {FECHA}")
         self.assertEqual(self.group.call_count, 3)

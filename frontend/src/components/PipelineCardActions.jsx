@@ -39,7 +39,7 @@ export default function PipelineCardActions({ lead, nombre, ocupado, onChat, onM
       role="toolbar"
       aria-label={`Acciones de ${nombre}`}
       onClick={cortar}
-      className="pointer-coarse:hidden neu-ground neu-overlay absolute right-2 -top-4 z-10 flex items-center gap-0.5 rounded-full  p-0.5 opacity-0 pointer-events-none translate-y-0.5 [transition:opacity_.15s,translate_.15s] group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-y-0"
+      className="pointer-coarse:hidden neu-ground neu-overlay absolute right-2 -top-5 z-10 flex items-center gap-0.5 rounded-full  p-0.5 opacity-0 pointer-events-none translate-y-0.5 [transition:opacity_.15s,translate_.15s] group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-y-0"
     >
       {acciones.map(({ key, icon: Icon, label, run, mueve, peligro }) => (
         <Tooltip key={key}>
@@ -53,11 +53,11 @@ export default function PipelineCardActions({ lead, nombre, ocupado, onChat, onM
               disabled={mueve && ocupado}
               aria-label={`${label}: ${nombre}`}
               className={
-                'h-6 w-6 text-zinc-500 disabled:opacity-40 disabled:pointer-events-auto disabled:cursor-wait ' +
+                'h-8 w-8 text-zinc-600 disabled:opacity-40 disabled:pointer-events-auto disabled:cursor-wait ' +
                 (peligro ? 'hover:text-rose-600' : 'hover:text-zinc-900 dark:hover:text-zinc-900')
               }
             >
-              <Icon size={13} aria-hidden="true" />
+              <Icon size={16} aria-hidden="true" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top">{label}</TooltipContent>

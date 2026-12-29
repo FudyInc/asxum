@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -27,21 +27,36 @@ export default function Vender() {
   const [name, setName] = useState('')
   const [company, setCompany] = useState('')
   const [notes, setNotes] = useState('')
+  const [offer, setOffer] = useState('')
+  const [genError, setGenError] = useState('')
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
+  const actual = useRef(client)
+  actual.current = client
   const [busy, setBusy] = useState(false)
   const [genBusy, setGenBusy] = useState(false)
   const [mode, setMode] = useState(null)
   useEffect(() => {
-    setTo(''); setName(''); setCompany(''); setNotes(''); setSubject(''); setBody(''); setMode(null)
+    setTo(''); setName(''); setCompany(''); setNotes(''); setOffer(''); setGenError(''); setSubject(''); setBody(''); setMode(null)
+  }, [client])
+
+  // Lo que vende el negocio, si ya quedó guardado en su perfil comercial.
+  useEffect(() => {
+    if (!client) return
+    let vivo = true
+    api.icp(client).then((icp) => { if (vivo && icp?.sells) setOffer((v) => v || icp.sells) }).catch(() => {})
+    return () => { vivo = false }
   }, [client])
 
   const generate = async () => {
-    setGenBusy(true)
+    if (!offer.trim()) return setGenError('Escribe qué ofrece el negocio: el correo se redacta a partir de eso.')
+    setGenBusy(true); setGenError('')
     try {
-      const p = await api.pitchGenerate({ name, company, notes })
+      const p = await api.pitchGenerate({ client, name, company, notes, offer: offer.trim() })
+      // Si cambiaste de negocio mientras escribía, el texto es del anterior: no se muestra.
+      if (actual.current !== client) return
       setSubject(p.subject); setBody(p.body); setMode(p.mode)
-    } catch (e) { toast.error('No se pudo escribir el correo: ' + errorText(e)) }
+    } catch (e) { if (actual.current === client) setGenError(errorText(e)) }
     finally { setGenBusy(false) }
   }
 
@@ -95,22 +110,27 @@ export default function Vender() {
             <Card className="p-6 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs text-zinc-500 mb-1">Correo del destinatario *</label>
+                  <label className="block text-xs text-zinc-600 mb-1">Correo del destinatario *</label>
                   <Input type="email" list="used-emails" value={to} onChange={(e) => setTo(e.target.value)} placeholder="contacto@empresa.com" />
                   <datalist id="used-emails">
                     {emails.map((e) => <option key={e} value={e} />)}
                   </datalist>
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-500 mb-1">Nombre (opcional)</label>
+                  <label className="block text-xs text-zinc-600 mb-1">Nombre (opcional)</label>
                   <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Diego" />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-500 mb-1">Empresa (opcional)</label>
+                  <label className="block text-xs text-zinc-600 mb-1">Empresa (opcional)</label>
                   <Input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Acme" />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs text-zinc-500 mb-1">Qué sabes de la persona y con qué tono escribirle (opcional)</label>
+                  <label htmlFor="vender-oferta" className="block text-xs text-zinc-600 mb-1">Qué ofrece {clientLabel(client)} *</label>
+                  <Textarea id="vender-oferta" value={offer} onChange={(e) => setOffer(e.target.value)} rows={2}
+                    placeholder="Ej: bordes de piscina y pastelones fabricados a medida, con despacho" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs text-zinc-600 mb-1">Qué sabes de la persona y con qué tono escribirle (opcional)</label>
                   <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
                     placeholder="Ej: agencia de marketing en Providencia, vi su web nueva; tono cercano y directo."
                     />
@@ -122,6 +142,8 @@ export default function Vender() {
                 </Button>
                 {mode && <Badge color={mode === 'live' ? '#16a34a' : '#64748b'}>{mode === 'live' ? 'Escrito con IA' : 'Plantilla, sin IA'}</Badge>}
               </div>
+              {genError && <p role="alert" className="text-sm text-rose-700">{genError}</p>}
+              <p className="text-xs text-zinc-600">Lo que escribas aquí, menos el correo del destinatario, se envía a Groq para redactar. No tiene costo.</p>
             </Card>
           </motion.div>
         </div>
@@ -135,11 +157,11 @@ export default function Vender() {
         <motion.div className="w-full max-w-3xl" variants={surface}>
           <Card className="p-6 space-y-3">
             <div>
-              <label className="block text-xs text-zinc-500 mb-1">Asunto</label>
+              <label className="block text-xs text-zinc-600 mb-1">Asunto</label>
               <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ej: Una propuesta para tu empresa" />
             </div>
             <div>
-              <label className="block text-xs text-zinc-500 mb-1">Mensaje</label>
+              <label className="block text-xs text-zinc-600 mb-1">Mensaje</label>
               <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={14}
                 placeholder="Pulsa «Escribir con IA» o escribe aquí…"
                 className="leading-relaxed" />

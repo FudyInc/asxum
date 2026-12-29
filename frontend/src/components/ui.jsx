@@ -92,17 +92,18 @@ export const Select = forwardRef(function Select({ className, ...p }, ref) {
    semántico de la etapa (lib/util.js STAGES) — el mismo que usa el kanban. */
 export function StageSelect({ value, onChange, className, ...p }) {
   const dark = useIsDark()
+  // El color de la etapa va en fondo y borde; como texto no alcanzaba el contraste mínimo.
   const color = STAGES[value]?.c || '#71717a'
   return (
     <select
       value={value}
       onChange={onChange}
       className={cn(
-        'select-chevron appearance-none cursor-pointer rounded-full border pl-3 pr-8 py-1 text-xs font-semibold outline-none',
+        'select-chevron appearance-none cursor-pointer rounded-full border pl-3 pr-8 py-1 text-xs font-semibold text-zinc-800 outline-none',
         'focus-ring hover:brightness-95 dark:hover:brightness-125',
         className,
       )}
-      style={{ backgroundColor: color + (dark ? '26' : '14'), borderColor: color + (dark ? '55' : '40'), color }}
+      style={{ backgroundColor: color + (dark ? '26' : '14'), borderColor: color + (dark ? '88' : '80') }}
       {...p}
     >
       {/* El popup nativo hereda color/fondo del <select> (tinte al 8–15%): las

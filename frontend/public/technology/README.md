@@ -18,5 +18,6 @@ These third-party assets are not covered by Simple Icons' CC0 license unless sta
 ## Model selector (2026-09-08)
 
 - OpenAI and Qwen: SVG marks from Lobe Icons, https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg/icons (MIT, see LOBE-ICONS-LICENSE.txt).
+- Groq (2026-12-29): same Lobe Icons source and license.
 - Anthropic: existing Simple Icons mark.
 Marks are rendered as local SVG images; names remain visible and accessible.

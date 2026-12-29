@@ -80,9 +80,9 @@ function LeadBody({ r, client, onClose }) {
 
       <div className="flex items-center gap-2 mt-2">
         <Badge color={stg.c}>{stg.l}</Badge>
-        <span className="text-sm font-extrabold" style={{ color: scoreColor(r.score) }}>
-          score {r.score == null ? '—' : r.score}
-        </span>
+        {r.score != null && <span className="text-sm font-extrabold" style={{ color: scoreColor(r.score) }}>
+          Puntaje {r.score}
+        </span>}
       </div>
 
       <div className="text-sm text-zinc-600 mt-3 space-y-1 break-words">

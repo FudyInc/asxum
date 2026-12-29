@@ -46,6 +46,9 @@ import { useClientLabel } from './lib/clientLabels'
 const AppCtx = createContext(null)
 export const useApp = () => useContext(AppCtx)
 
+// «Buscar leads» acompaña solo a las páginas donde se ve su resultado.
+const PAGINAS_CON_BUSQUEDA = new Set(['/leads', '/pipeline'])
+
 const TITLES = {
   '/': ['Inicio', 'Lo que necesita atención hoy'],
   '/vender': ['Vender', 'Escribe a un posible cliente por correo'],
@@ -212,7 +215,7 @@ export default function App() {
                 <BusinessSwitcher clients={clients} client={client} onSelect={setClient}
                   canAdd={canAddBusiness} onAdd={() => setNewBusinessOpen(true)} />
               )}
-              {openRun && (
+              {openRun && PAGINAS_CON_BUSQUEDA.has(pathname) && (
                 <Glow className="max-md:hidden">
                   <Button variant="primary" onClick={openRun} title="Buscar leads">
                     <Plus size={15} /> Buscar leads
@@ -388,7 +391,7 @@ function RunModal({ open, onClose, onStarted }) {
   const EMPTY_ICP = { sells: '', industry: '', roles: '', companySize: '', regions: '', mustHave: '', exclude: '', context: '' }
   // Sin cliente por defecto: con acme, demo, heladerias y zeroai ya borrados del CRM, ese
   // default resucitaba un cliente de prueba en la base real con solo abrir el modal.
-  const [form, setForm] = useState({ client: '', tier: 'GROWTH', query: '', count: 8, autoSend: false, provider: '', ...EMPTY_ICP })
+  const [form, setForm] = useState({ client: '', tier: 'GROWTH', query: '', count: 8, autoSend: false, provider: 'groq', ...EMPTY_ICP })
   const [starting, setStarting] = useState(false)
   const [runError, setRunError] = useState('')
   const [showIcp, setShowIcp] = useState(false)
@@ -478,9 +481,9 @@ function RunModal({ open, onClose, onStarted }) {
             <div className="font-display text-lg font-bold tracking-tight text-brand">Buscar leads</div>
             <fieldset disabled={starting}>
               <legend className="text-sm font-medium mb-2">¿Qué motor quieres usar?</legend>
-              <RadioGroup name="pipeline-provider" value={form.provider} className="grid-cols-3 gap-2"
+              <RadioGroup name="pipeline-provider" value={form.provider} className="grid-cols-2 gap-2"
                 onValueChange={(value) => { setForm(f => ({ ...f, provider: value })); setRunError('') }}>
-                {[['openai', 'OpenAI', 'API de pago'], ['anthropic', 'Anthropic', 'API de pago'], ['qwen', 'Qwen', 'Modelo local']].map(([value, label, detail]) => (
+                {[['groq', 'Groq', 'Gratis'], ['openai', 'OpenAI', 'API de pago'], ['anthropic', 'Anthropic', 'API de pago'], ['qwen', 'Qwen', 'En este PC']].map(([value, label, detail]) => (
                   <label key={value} className={`${form.provider === value ? 'neu-pressed' : 'neu neu-active-sink'} neu-tile flex flex-col items-center p-3 text-center cursor-pointer`}>
                     <RadioGroupItem value={value} />
                     <span className="flex items-center justify-center h-10 mt-2" aria-hidden="true">

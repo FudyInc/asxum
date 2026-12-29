@@ -245,6 +245,25 @@ def list_users() -> list:
     return sorted(_load_users())
 
 
+def local_accounts() -> List[Dict[str, Any]]:
+    """Cuentas locales con su acceso, para el panel de Equipo. Sin salt ni hash.
+
+    El rol se lee igual que en `token_identity`: un registro viejo sin rol es admin y
+    uno inválido queda sin acceso."""
+    out = []
+    for username, rec in sorted(_load_users().items()):
+        if not isinstance(rec, dict):
+            continue
+        role, clients = rec.get("role", "admin"), rec.get("clients")
+        out.append({
+            "username": username,
+            "role": role if isinstance(role, str) and role else None,
+            "clients": [c for c in clients if isinstance(c, str) and c] if isinstance(clients, list) else [],
+            "google_email": rec.get("google_email") if isinstance(rec.get("google_email"), str) else None,
+        })
+    return out
+
+
 # --- login/session -------------------------------------------------------------
 # Registro ficticio para que un usuario inexistente cueste el mismo PBKDF2 que
 # uno real (sin esto, responder al instante delata qué usuarios existen).
@@ -634,22 +653,27 @@ def _admin_headers() -> Optional[Dict[str, str]]:
 
 
 def list_supabase_users() -> List[Dict[str, Any]]:
+    """Como `fetch_supabase_users`, con lista vacía si la consulta falló."""
+    return fetch_supabase_users() or []
+
+
+def fetch_supabase_users() -> Optional[List[Dict[str, Any]]]:
     """Todas las cuentas de Supabase Auth de este proyecto, con su rol (o None
     si nadie se lo asignó todavía) y últimas fechas de acceso. Nunca lanza:
-    sin SUPABASE_URL/KEY, red caída, o forma inesperada -> lista vacía (el
-    caller lo trata como 'no se pudo cargar', no como 'no hay nadie')."""
+    sin SUPABASE_URL/KEY, red caída o forma inesperada -> None, que es 'no se
+    pudo consultar' y no 'no hay nadie' (eso es la lista vacía)."""
     base, headers = _admin_api_base(), _admin_headers()
     if not base or not headers:
-        return []
+        return None
     req = urllib.request.Request(f"{base}/users", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             data = json.loads(r.read().decode("utf-8"))
     except Exception:
-        return []
+        return None
     raw_users = data.get("users") if isinstance(data, dict) else data
     if not isinstance(raw_users, list):
-        return []
+        return None
     out = []
     for u in raw_users:
         if not isinstance(u, dict):

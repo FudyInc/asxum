@@ -9,6 +9,7 @@ import hashlib
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..contracts import ROLE_UNVERIFIED, AgentResponse, TaskPayload
+from ..discovery import SourceUnavailable
 from .base import BaseAgent
 
 _COMPANIES = [
@@ -55,6 +56,8 @@ class Prospector(BaseAgent):
         channels = task.constraints.channels or ["email"]
         try:
             candidates = self.source.search_leads(query, cap, channels)
+        except SourceUnavailable as e:   # sin buscador no hay corrida: que se vea el motivo
+            return AgentResponse(task.task_id, self.name, "error", {}, str(e))
         except Exception as e:  # network/parse hiccup — degrade, don't crash the pipeline
             return AgentResponse(task.task_id, self.name, "partial", {"leads": []},
                                  f"discovery falló: {e}")
