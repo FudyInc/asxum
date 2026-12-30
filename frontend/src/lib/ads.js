@@ -30,6 +30,12 @@ export function firstOfMonthChile(now = new Date()) {
   return `${y}-${String(m).padStart(2, '0')}-01`
 }
 
+// Primer día de los últimos `n` días en Chile, contando hoy.
+export function daysAgoChile(n, now = new Date()) {
+  const { y, m, d } = todayChile(now)
+  return new Date(Date.UTC(y, m - 1, d - n + 1)).toISOString().slice(0, 10)
+}
+
 /* Ritmo del presupuesto mensual. Devuelve null sin presupuesto (no se inventa).
    - pct: porcentaje gastado (puede pasar de 100).
    - left: lo que queda (0 si ya se pasó).

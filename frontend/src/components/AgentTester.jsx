@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MessageSquare, RotateCcw, AlertTriangle } from 'lucide-react'
 import { api } from '../lib/api'
 import { Card, Button, Input } from './ui'
@@ -25,6 +25,10 @@ export default function AgentTester({
 
   // Cambiar de personalidad o de cliente arranca una conversación nueva.
   useEffect(() => { setChat([]); setMockMode(false) }, [vendorId, fixedClient])
+
+  // El último mensaje siempre a la vista: la caja tiene alto fijo.
+  const caja = useRef(null)
+  useEffect(() => { if (caja.current) caja.current.scrollTop = caja.current.scrollHeight }, [chat, busy])
 
   // Sin cliente por defecto: ese cliente de prueba ya no existe en el CRM, y usarlo
   // como default probaría el agente contra un cliente que no debería resucitar.
@@ -77,7 +81,7 @@ export default function AgentTester({
         </div>
       )}
       {chat.length > 0 && (
-        <div className="space-y-2 mb-3 max-h-72 overflow-auto rounded-xl bg-zinc-50 p-3">
+        <div ref={caja} className="space-y-2 mb-3 max-h-72 overflow-auto rounded-xl bg-zinc-50 p-3">
           {chat.map((m, i) => (
             <div key={i} className={m.who === 'lead' ? 'text-right' : 'text-left'}>
               <span className={'inline-block rounded-2xl px-3 py-1.5 text-sm ' +
@@ -88,7 +92,12 @@ export default function AgentTester({
               {m.quote && <div className="mt-1.5"><QuoteCard quote={m.quote} /></div>}
             </div>
           ))}
-          {busy && <div className="text-left text-xs text-zinc-400 pl-1">escribiendo…</div>}
+          {busy && (
+            <div role="status" className="inline-flex items-center gap-1 rounded-2xl border border-zinc-200 bg-white px-3 py-2.5 dark:bg-zinc-50">
+              <span className="sr-only">El agente está escribiendo…</span>
+              {[0, 150, 300].map((ms) => <span key={ms} aria-hidden className="size-1.5 animate-bounce rounded-full bg-zinc-400" style={{ animationDelay: `${ms}ms` }} />)}
+            </div>
+          )}
         </div>
       )}
       <div className="flex gap-2">

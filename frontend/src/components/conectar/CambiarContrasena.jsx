@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { KeyRound } from 'lucide-react'
+import { Check, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, getToken } from '../../lib/api'
 import { Button, Card, Input, SectionTitle } from '../ui'
@@ -19,6 +19,7 @@ export default function CambiarContrasena() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['privacidad'] }); cerrar(); toast.success('Contraseña cambiada') },
   })
   const distintas = f.repetida !== '' && f.nueva !== f.repetida
+  const faltan = MINIMO - f.nueva.length
   const campo = (clave, texto, autoComplete, extra) => (
     <label className="block text-xs text-zinc-500">{texto}
       <Input type="password" required maxLength={200} autoComplete={autoComplete} value={f[clave]}
@@ -39,7 +40,10 @@ export default function CambiarContrasena() {
           {/* Para que el navegador actualice la contraseña guardada de este usuario. */}
           <input type="text" name="username" autoComplete="username" value={(getToken() || '').split('.')[0]} readOnly hidden />
           {campo('actual', 'Contraseña actual', 'current-password', { autoFocus: true })}
-          {campo('nueva', `Nueva contraseña (mínimo ${MINIMO} caracteres)`, 'new-password', { minLength: MINIMO })}
+          {campo('nueva', `Nueva contraseña (mínimo ${MINIMO} caracteres)`, 'new-password', { minLength: MINIMO, 'aria-describedby': 'largo-nueva' })}
+          <p id="largo-nueva" className={'flex items-center gap-1 text-xs ' + (faltan > 0 ? 'text-zinc-500' : 'text-emerald-600')}>
+            {f.nueva && (faltan > 0 ? faltan === 1 ? 'Falta 1 carácter' : `Faltan ${faltan} caracteres` : <><Check size={13} /> Largo suficiente</>)}
+          </p>
           {campo('repetida', 'Repite la nueva', 'new-password', { 'aria-invalid': distintas })}
           {distintas && <p role="alert" className="text-sm text-rose-600">Las dos contraseñas nuevas no son iguales.</p>}
           {cambiar.isError && <p role="alert" className="text-sm text-rose-600">{cambiar.error.message}</p>}
