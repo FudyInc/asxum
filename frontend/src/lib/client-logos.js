@@ -2,6 +2,7 @@
    más) en public/clientes/ y una línea aquí. Sin logo no se muestra nada.
    El repositorio es público: solo logos de negocios que se puedan nombrar. */
 const LOGOS = {
+  importus: '/clientes/importus.png',
   losetaschile: '/clientes/losetaschile.png',
   zeroai: '/asxum/icon-192.png',
 }

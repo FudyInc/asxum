@@ -543,6 +543,7 @@ QUOTE_REVIEW_REQUIRED_CLIENT_IDS = frozenset({"losetaschile"})
 # del CRM y de la configuración.
 # Nombre visible de un negocio escrito en Clientes: largo máximo.
 CLIENT_NAME_MAX_CHARS = 80
+CLIENT_SITIO_MAX_CHARS = 200
 # Tope de cordura del pago mensual registrado a mano (CLP): ataja un cero de más.
 CLIENT_PAGO_MENSUAL_MAX_CLP = 20_000_000
 CLIENT_DISPLAY_NAMES = {"zeroai": "ASXUM", "losetaschile": "Pooledge"}

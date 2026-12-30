@@ -160,6 +160,16 @@ class ClientesApi(unittest.TestCase):
                 self.datos(cid, **kw)
             self.assertEqual(e.exception.status_code, codigo)
 
+    def test_la_pagina_web_solo_acepta_enlaces_seguros(self):
+        self.alta("a")
+        self.datos("a", sitio_web="negocio.cl")
+        self.assertEqual(self.cuentas()[0]["a"]["sitio_web"], "https://negocio.cl")
+        for malo in ("javascript://x.cl/%0aalert(1)", "javascript:alert(1)", "https://", "http://[", "https://u:p@x.cl", "a b.cl"):
+            with self.subTest(malo), self.assertRaises(api.HTTPException):
+                self.datos("a", sitio_web=malo)
+        self.datos("a", sitio_web="")
+        self.assertEqual(self.cuentas()[0]["a"]["sitio_web"], "")
+
     def test_el_ingreso_suma_solo_pagos_registrados(self):
         for c in ("a", "b", "zeroai"):
             self.alta(c, tier="SCALE")

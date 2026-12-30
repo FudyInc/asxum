@@ -43,7 +43,7 @@ from zero.config import (PLAN_WHATSAPP_CLIENTES, REGLAS_CLIENTES_CON_FLUJO, REGL
                          REGLAS_CLIENTE_DEFAULT, REGLAS_CLIENTE_ETIQUETAS, LOGIN_LOCK_BASE_SECONDS, LOGIN_MAX_FAILS_PER_IP, LOGIN_MAX_FAILS_PER_PAIR,
                          LOGIN_MAX_FAILS_PER_USER, LOGIN_MAX_TRUSTED_IPS_PER_USER, LOGIN_TRUSTED_IP_SECONDS,
                          LOGIN_MAX_TRACKED_KEYS, LOGIN_MAX_USERNAME_LEN, LOGIN_WINDOW_SECONDS, AGENCY_CLIENT_ID, CLIENT_DISPLAY_NAMES,
-                         CLIENT_NAME_MAX_CHARS, CLIENT_PAGO_MENSUAL_MAX_CLP, CRM_OPEN_STAGES, CRM_STAGES,
+                         CLIENT_NAME_MAX_CHARS, CLIENT_SITIO_MAX_CHARS, CLIENT_PAGO_MENSUAL_MAX_CLP, CRM_OPEN_STAGES, CRM_STAGES,
                          MAX_CORRIDAS_RECORDADAS, LINEAR_TITLE_MAX_CHARS,
                          DEFAULT_INBOUND_CLIENT_ID, DEFAULT_INBOUND_WHATSAPP_NUMBER,
                          DEFAULT_VENDOR_ID, LEAD_ADS_MAX_FORMS, MAX_INBOUND_MESSAGE_CHARS,
@@ -824,7 +824,7 @@ def _accounts_and_mrr():
         pago = ficha.get("pago_mensual_clp") if c != AGENCY_CLIENT_ID else None
         mrr += pago or 0
         out.append({"client": c, "tier": tier, "price_clp": TIERS.get(tier, {}).get("price_clp"),
-                    "pago_mensual_clp": pago, "nombre_fijo": c in CLIENT_DISPLAY_NAMES,
+                    "pago_mensual_clp": pago, "sitio_web": ficha.get("sitio_web") or "", "nombre_fijo": c in CLIENT_DISPLAY_NAMES,
                     "agencia": c == AGENCY_CLIENT_ID,
                     "leads_per_mo": TIERS.get(tier, {}).get("leads_per_mo")})
     return out, mrr
@@ -883,6 +883,24 @@ class PlanChange(BaseModel):
 class DatosNegocio(BaseModel):
     nombre: Optional[str] = None
     pago_mensual_clp: Optional[StrictInt] = None   # 0 = ya no paga
+    sitio_web: Optional[str] = None                # "" = quitarlo
+
+
+def _sitio_negocio(texto: str) -> str:
+    """Se muestra como enlace en el panel: solo http(s) con dominio, sin usuario ni espacios."""
+    sitio = texto.strip()
+    if not sitio:
+        return ""
+    if "://" not in sitio:
+        sitio = "https://" + sitio
+    try:
+        u = urllib.parse.urlsplit(sitio)
+        ok = u.scheme in ("http", "https") and "." in (u.hostname or "") and not u.username
+    except ValueError:
+        ok = False
+    if not ok or len(sitio) > CLIENT_SITIO_MAX_CHARS or not sitio.isprintable() or " " in sitio:
+        raise HTTPException(status_code=400, detail="Escribe la página web completa, por ejemplo https://negocio.cl")
+    return sitio
 
 
 def _nombre_negocio(texto: str) -> str:
@@ -910,8 +928,9 @@ def set_plan(client: str, body: PlanChange):
 
 @app.post("/api/accounts/{client}/datos")
 def set_datos_negocio(client: str, body: DatosNegocio):
-    """Corrige el nombre visible y registra cuánto paga de verdad al mes. No cobra ni avisa."""
+    """Corrige el nombre visible y la página web, y registra cuánto paga de verdad al mes. No cobra ni avisa."""
     nombre = _nombre_negocio(body.nombre) if body.nombre is not None else None
+    sitio = _sitio_negocio(body.sitio_web) if body.sitio_web is not None else None
     if nombre and client in CLIENT_DISPLAY_NAMES and nombre != CLIENT_DISPLAY_NAMES[client]:
         raise HTTPException(status_code=409, detail="El nombre de este negocio está fijo.")
     pago = body.pago_mensual_clp
@@ -924,12 +943,14 @@ def set_datos_negocio(client: str, body: DatosNegocio):
         ficha = memory.clients.setdefault(client, {})
         if nombre and client not in CLIENT_DISPLAY_NAMES:
             ficha["nombre"] = nombre
+        if sitio is not None:
+            ficha["sitio_web"] = sitio
         if pago is not None:
             ficha["pago_mensual_clp"] = pago
             memory.log("pago_mensual_registrado", client=client, clp=pago)
         memory.save()
     return {"client": client, "nombre": nombre_visible(memory, client),
-            "pago_mensual_clp": ficha.get("pago_mensual_clp")}
+            "pago_mensual_clp": ficha.get("pago_mensual_clp"), "sitio_web": ficha.get("sitio_web") or ""}
 
 
 @app.get("/api/kpis")
