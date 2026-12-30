@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { clientLogo } from './client-logos.js'
 
 test('los logos registrados existen en public', () => {
-  for (const id of ['losetaschile', 'zeroai']) {
+  for (const id of ['losetaschile', 'zeroai', 'importus']) {
     assert.ok(existsSync(new URL('../../public' + clientLogo(id), import.meta.url)), id)
   }
 })

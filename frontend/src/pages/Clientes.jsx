@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowRight, KeyRound, MessageCircle, Pencil, Plus, Search, Wallet } from 'lucide-react'
+import { ArrowRight, Globe, KeyRound, MessageCircle, Pencil, Plus, Search, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { useDismiss } from '../hooks/useDismiss'
@@ -162,6 +162,13 @@ function ClienteCard({ cuenta: a, plans, nombre, veOnboarding, onPlan, onAbrir, 
           : veOnboarding && <Badge color={COLOR_ESTADO[resumen.estado]} className="shrink-0">{resumen.palabra}</Badge>}
       </div>
 
+      {a.sitio_web && (
+        <a href={a.sitio_web} target="_blank" rel="noopener noreferrer"
+          className="mt-2 inline-flex min-w-0 items-center gap-1.5 self-start rounded text-xs text-zinc-500 hover:text-gold-deep focus-ring">
+          <Globe size={12} aria-hidden className="shrink-0" /> <span className="truncate">{a.sitio_web.replace(/^https?:\/\/(www\.)?|\/$/g, '')}</span>
+        </a>
+      )}
+
       {veOnboarding && (
         <div className="mt-3 space-y-2">
           {cargando ? <Skeleton className="h-4 w-3/4" />
@@ -216,6 +223,7 @@ export function EditarNegocio({ cuenta, nombre, onClose, onGuardado }) {
   useDismiss(true, onClose)
   const [name, setName] = useState(nombre)
   const [pago, setPago] = useState(cuenta.pago_mensual_clp == null ? '' : String(cuenta.pago_mensual_clp))
+  const [sitio, setSitio] = useState(cuenta.sitio_web || '')
   const [busy, setBusy] = useState(false)
   const monto = montoClp(pago)
 
@@ -223,6 +231,7 @@ export function EditarNegocio({ cuenta, nombre, onClose, onGuardado }) {
     if (busy || !name.trim() || Number.isNaN(monto)) return
     const datos = {}
     if (!cuenta.nombre_fijo && name.trim() !== nombre) datos.nombre = name.trim()
+    if (sitio.trim() !== (cuenta.sitio_web || '')) datos.sitio_web = sitio.trim()
     if (!cuenta.agencia && monto !== null && monto !== cuenta.pago_mensual_clp) datos.pago_mensual_clp = monto
     if (!Object.keys(datos).length) { onClose(); return }
     setBusy(true)
@@ -244,6 +253,8 @@ export function EditarNegocio({ cuenta, nombre, onClose, onGuardado }) {
         <label htmlFor="negocio-nombre" className="block text-xs text-zinc-500 mb-1 mt-4">Nombre</label>
         <Input id="negocio-nombre" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} disabled={cuenta.nombre_fijo} />
         <p className="text-xs text-zinc-500 mt-1">{cuenta.nombre_fijo ? 'El nombre de este negocio está fijo.' : 'Así aparece en el panel y en sus presupuestos.'}</p>
+        <label htmlFor="negocio-sitio" className="block text-xs text-zinc-500 mb-1 mt-4">Página web (opcional)</label>
+        <Input id="negocio-sitio" inputMode="url" value={sitio} onChange={(e) => setSitio(e.target.value)} maxLength={200} placeholder="https://negocio.cl" />
         {!cuenta.agencia && <>
           <label htmlFor="negocio-pago" className="block text-xs text-zinc-500 mb-1 mt-4">Cuánto te paga al mes (CLP)</label>
           <Input id="negocio-pago" inputMode="numeric" value={pago} onChange={(e) => setPago(e.target.value)} placeholder="79.000" />
