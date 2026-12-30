@@ -2,16 +2,15 @@ import { useState } from 'react'
 import { useQuery, useQueries } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Users, GitBranch, Trophy, Plus, Rocket, Bell, CheckCircle2, ChevronDown, MessageCircle } from 'lucide-react'
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Cell, Tooltip } from 'recharts'
+import { Plus, Rocket, CheckCircle2, ChevronDown } from 'lucide-react'
+import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Cell, LabelList } from 'recharts'
 import { api } from '../lib/api'
-import { canSeePage } from '../lib/roles'
 import { STAGES, repliedRecently } from '../lib/util'
 import { Card, CountUp, Skeleton, Button, pageState, Eyebrow, SectionTitle } from '../components/ui'
 import { Progress } from '../components/ui/neu/progress'
 import DashboardToday from '../components/DashboardToday'
 import { Segmented } from '../components/Segmented'
-import { WorkspaceHero, WorkspaceSectionHeading } from '../components/WorkspaceHero'
+import { WorkspaceSectionHeading } from '../components/WorkspaceHero'
 import { useApp } from '../App'
 import { rise, fade, surface, stagger } from '../lib/motion'
 import { useClientLabel } from '../lib/clientLabels'
@@ -26,34 +25,32 @@ const CHART_GROUPS = [
 ]
 
 export default function Dashboard() {
-  const clientLabel = useClientLabel()
   const { client, clients, setClient, role } = useApp()
   const [salesOpen, setSalesOpen] = useState(false)
   if (!client) return <NoClient />
-  const hasWhatsApp = canSeePage('/whatsapp', role, Boolean(role))
 
   return (
     <motion.div className="workspace-page" initial="hidden" animate="show" variants={rise}>
       <section className="workspace-section">
-        <WorkspaceHero eyebrow={clientLabel(client)} title="Hoy" icon={MessageCircle}
-          description={hasWhatsApp ? 'Lo que necesita tu atención, de lo más urgente a lo menos.' : 'Borradores de tu equipo que esperan revisión.'} />
         <DashboardToday client={client} role={role} />
       </section>
-      <Card className="p-5">
-        <h2>
-          <Button variant="ghost" shape="control" type="button" className="w-full justify-between whitespace-normal px-2 text-left font-display text-xl font-bold text-brand hover:text-brand"
-            aria-expanded={salesOpen} aria-controls="ventas-y-leads" onClick={() => setSalesOpen(!salesOpen)}>
-            Ventas y leads
-            <ChevronDown aria-hidden="true" size={20} className={salesOpen ? 'rotate-180' : ''} />
-          </Button>
-        </h2>
+      <section>
+        <Card className="p-2">
+          <h2>
+            <Button variant="ghost" shape="control" type="button" className="w-full justify-between whitespace-normal px-4 text-left font-display text-lg font-bold text-brand hover:text-brand"
+              aria-expanded={salesOpen} aria-controls="ventas-y-leads" onClick={() => setSalesOpen(!salesOpen)}>
+              Ventas y leads
+              <ChevronDown aria-hidden="true" size={18} className={salesOpen ? 'rotate-180' : ''} />
+            </Button>
+          </h2>
+        </Card>
         <div id="ventas-y-leads" hidden={!salesOpen}>
           {salesOpen && <div className="workspace-page mt-6">
             <NeedsAttention clients={clients} setClient={setClient} />
             <SalesMetrics client={client} />
           </div>}
         </div>
-      </Card>
+      </section>
     </motion.div>
   )
 }
@@ -72,12 +69,10 @@ function SalesMetrics({ client }) {
   })
   if (gate) return gate
 
-  // Monocromo-marca: un solo acento en champagne gold — la métrica primaria — y
-  // el resto en slate. Nada de arcoíris genérico.
   const cards = [
-    { label: 'Leads totales', value: kpis?.total, icon: Users, tone: 'gold' },
-    { label: 'En pipeline', value: kpis?.in_pipeline, icon: GitBranch, tone: 'slate' },
-    { label: 'Ganados', value: kpis?.won, icon: Trophy, tone: 'slate' },
+    { label: 'Leads totales', value: kpis?.total },
+    { label: 'En pipeline', value: kpis?.in_pipeline },
+    { label: 'Ganados', value: kpis?.won },
   ]
 
   const inChart = (st) => chartG === 'todas' ? true : chartG === 'cerradas' ? CLOSED.includes(st) : OPEN.includes(st)
@@ -92,76 +87,51 @@ function SalesMetrics({ client }) {
   return (
     <>
       <section className="workspace-section">
-        <WorkspaceSectionHeading title="Rendimiento comercial"
-          description="Una vista rápida del volumen y el resultado de tu pipeline." />
+        <WorkspaceSectionHeading title="Rendimiento comercial" />
       <motion.div className="grid grid-cols-1 sm:grid-cols-3 gap-5" variants={stagger()} initial="hidden" animate="show">
-        {cards.map((c) => {
-          const chip = c.tone === 'gold'
-            ? 'bg-champagne/25 text-gold-deep border-champagne/60'
-            : 'bg-brand/[0.05] text-brand/90 border-brand/10'
-          return (
-            <motion.div key={c.label} variants={surface}>
-              <Card interactive className="p-5 flex items-start justify-between">
-                <div className="min-w-0">
-                  <Eyebrow>{c.label}</Eyebrow>
-                  <div className="text-[32px] leading-none font-display font-extrabold tracking-tight text-brand mt-2.5 tabular-nums">
-                    {Number.isFinite(c.value) ? <CountUp value={c.value} /> : '—'}
-                  </div>
-                </div>
-                <div className={'w-10 h-10 rounded-xl grid place-items-center border shrink-0 ' + chip}>
-                  <c.icon size={18} />
-                </div>
-              </Card>
-            </motion.div>
-          )
-        })}
+        {cards.map((c) => (
+          <motion.div key={c.label} variants={surface}>
+            <Card className="p-5">
+              <Eyebrow>{c.label}</Eyebrow>
+              <div className="mt-2 font-display text-[32px] font-bold leading-none tracking-tight text-brand tabular-nums">
+                {Number.isFinite(c.value) ? <CountUp value={c.value} /> : '—'}
+              </div>
+            </Card>
+          </motion.div>
+        ))}
       </motion.div>
       </section>
 
       <section className="workspace-section">
-        <WorkspaceSectionHeading title="Distribución y salud"
-          description="Compara las etapas del CRM y revisa cuántos leads pasaron el filtro." />
+        <WorkspaceSectionHeading title="Distribución y salud" />
       <motion.div className="grid grid-cols-1 lg:grid-cols-3 gap-5" variants={stagger()} initial="hidden" animate="show">
         <motion.div className="lg:col-span-2" variants={surface}>
           <Card className="p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-              <div>
-                <Eyebrow>Embudo</Eyebrow>
-                <SectionTitle className="mt-0.5">Leads por etapa</SectionTitle>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <SectionTitle>Leads por etapa</SectionTitle>
               <Segmented options={CHART_GROUPS} value={chartG} onChange={setChartG} />
             </div>
-            <div className="h-52">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                    {/* Colores vía var(--color-zinc-*) en vez de hex fijo: son props
-                        SVG/CSS reales (fill/stroke/style), así que el navegador
-                        resuelve la CSS var con la cascada normal — heredan el
-                        modo oscuro solos, igual que cualquier utilidad Tailwind,
-                        sin necesitar un hook de tema acá. */}
-                    <CartesianGrid vertical={false} stroke="var(--color-zinc-100)" />
-                    <XAxis dataKey="name" tick={{ fontSize: 12, fill: 'var(--color-zinc-500)' }} axisLine={false} tickLine={false} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'var(--color-zinc-500)' }} axisLine={false} tickLine={false} />
-                    <Tooltip
-                      cursor={{ fill: 'var(--color-zinc-100)' }}
-                      contentStyle={{ borderRadius: 12, border: '1px solid var(--color-zinc-200)', fontSize: 13, background: 'var(--color-zinc-50)' }}
-                      labelStyle={{ color: 'var(--color-zinc-700)' }}
-                    />
-                    <Bar dataKey="value" radius={[8, 8, 0, 0]} maxBarSize={48} animationDuration={700}>
-                      {chartData.map((d, i) => <Cell key={i} fill={d.c} />)}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-            </div>
+            {/* Horizontal: con barras verticales, en el teléfono se perdían nombres de etapas. */}
+            {chartData.length === 0 ? <p className="text-sm text-zinc-500">Sin leads en estas etapas</p> : <div style={{ height: chartData.length * 36 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart layout="vertical" data={chartData} margin={{ top: 0, right: 40, left: 0, bottom: 0 }}>
+                  <XAxis type="number" hide />
+                  <YAxis type="category" dataKey="name" width={104} interval={0} tick={{ fontSize: 12, fill: 'var(--color-zinc-500)' }} axisLine={false} tickLine={false} />
+                  <Bar dataKey="value" radius={4} barSize={16} isAnimationActive={false}>
+                    {chartData.map((d) => <Cell key={d.name} fill={d.c} />)}
+                    <LabelList dataKey="value" position="right" style={{ fontSize: 12, fontWeight: 600, fill: 'var(--color-zinc-700)' }} />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>}
           </Card>
         </motion.div>
 
         <motion.div variants={surface}>
           <Card className="p-5 h-full">
-            <Eyebrow>Salud</Eyebrow>
-            <SectionTitle className="mt-0.5">Salud del embudo</SectionTitle>
-            <div className="text-xs text-zinc-400 mt-0.5">% de leads que pasó el filtro</div>
-            <div className="text-[44px] leading-none font-display font-extrabold text-gold-deep text-center mt-5 tabular-nums tracking-tight">
+            <SectionTitle>Salud del embudo</SectionTitle>
+            <div className="mt-1 text-xs text-zinc-500">Leads que pasaron el filtro</div>
+            <div className="mt-5 font-display text-[44px] font-bold leading-none tracking-tight text-gold-deep tabular-nums">
               <CountUp value={pct} />%
             </div>
             <Progress value={pct} aria-label="Salud del embudo" aria-valuenow={pct} className="mt-3 h-2.5" />
@@ -222,10 +192,7 @@ function NeedsAttention({ clients, setClient }) {
 
   return (
     <Card className="p-5">
-      <div className="flex items-center gap-2 mb-3">
-        <Bell size={16} className="text-gold-deep" />
-        <SectionTitle>Respuestas recientes de leads</SectionTitle>
-      </div>
+      <SectionTitle className="mb-3">Respuestas recientes de leads</SectionTitle>
       {rows.length === 0 ? (
         <div className="text-sm text-zinc-400 flex items-center gap-2">
           <CheckCircle2 size={15} className="text-gold-deep" /> Sin respuestas pendientes de las últimas 24 horas.
