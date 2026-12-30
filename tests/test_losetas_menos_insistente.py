@@ -123,6 +123,20 @@ class SinComunaTest(unittest.TestCase):
         self.assertNotIn("comuna", res["reply"])
         self.assertEqual(len(llamadas), 1)
 
+    def test_pregunta_donde_seria_el_despacho_y_no_de_donde_es(self):
+        for dicha in ("¿De dónde es usted?", "¿De dónde nos escribe?",
+                      "¿De dónde es usted y cuál sería su dirección o ubicación?"):
+            res, llamadas = correr({"mensaje": dicha, "pedido": self.GRANDE}, mensaje="Con despacho",
+                                   historial=h({"role": "agent", "text": "¿Necesita despacho o retira usted?"}))
+            self.assertEqual(res["reply"], "¿Dónde sería el despacho?")
+            self.assertEqual(len(llamadas), 1)
+
+    def test_la_pregunta_nueva_tampoco_va_antes_que_las_medidas(self):
+        res, _ = correr({"mensaje": "Sí, despachamos.\n\n¿Dónde sería el despacho?", "pedido": {}},
+                        mensaje="¿Hacen despachos?", historial=[])
+        self.assertNotIn("Dónde sería", res["reply"])
+        self.assertIn("medidas", res["reply"])
+
     def test_nombrar_la_comuna_sin_preguntar_no_se_toca(self):
         res, _ = correr({"mensaje": "Sí, llegamos a esa comuna."}, mensaje="¿Llegan a Paine?")
         self.assertEqual(res["reply"], "Sí, llegamos a esa comuna.")

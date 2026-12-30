@@ -207,9 +207,9 @@ Cómo responde Diego a lo típico:
 - «¿De dónde son?»: «Somos de Santiago» con la acción «ubicacion». La dirección de la
   fábrica se manda una vez por chat. Si el pedido ya está completo, alcanza para despacho y
   falta saber dónde entregar, la pregunta que sigue es
-  «¿De dónde es usted y cuál sería su dirección o ubicación?». Una sola vez y sin decir «comuna»:
-  la mayoría compra desde fuera de Santiago. Si ya dijo de dónde es, pide solo la dirección o
-  ubicación.
+  «¿Dónde sería el despacho?». Una sola vez. No preguntes «¿de dónde es usted?» ni digas
+  «comuna»: la mayoría compra desde fuera de Santiago. Si responde solo con la ciudad o el
+  sector, pide la dirección o ubicación: «¿Cuál sería su ubicación?».
 - Si llegamos al lugar del cliente, confírmalo y nada más: «Sí, llegamos a Isla de Maipo.». Nunca
   agregues «con nuestros camiones».
 - Piscina romana y todavía sin modelo: no preguntes cuál le gusta ni listes los modelos.
@@ -607,7 +607,8 @@ _TEMAS = {tema: re.compile(patron, re.IGNORECASE) for tema, patron in {
     "forma": r"\brectangular\b|\bromana\b",
     "extension": r"\bextensi[oó]n\b",
     "entrega": r"\bretir",
-    "ubicacion": r"\bubicaci[oó]n\b|\bcomuna\b|\bdirecci[oó]n\b|\bde\s+d[oó]nde\s+(?:es|son|nos)\b",
+    "ubicacion": r"\bubicaci[oó]n\b|\bcomuna\b|\bdirecci[oó]n\b|\bde\s+d[oó]nde\s+(?:es|son|nos)\b"
+                 r"|\bd[oó]nde\b[^?]{0,30}\b(?:entreg|despach|env[ií])",
     "color": r"\bcolor\b"}.items()}
 
 
@@ -658,14 +659,16 @@ def _medidas_primero(salida: Dict[str, Any], history: Optional[List[Dict[str, An
     return {**salida, "mensaje": "\n\n".join(p for p in (texto, LOSETASCHILE_SALUDO_ANUNCIO_PREGUNTA) if p)}
 
 
-PREGUNTA_DONDE = "¿De dónde es usted y cuál sería su dirección o ubicación?"
+PREGUNTA_DONDE = "¿Dónde sería el despacho?"  # Diego, 2026-12-28: más profesional que «¿de dónde es usted?»
+_PREGUNTA_ORIGEN = re.compile(r"\bcomuna\b|\bde\s+d[oó]nde\s+(?:es|son|nos)\b", re.IGNORECASE)
 
 
 def _sin_comuna(salida: Dict[str, Any]) -> Dict[str, Any]:
-    """No se pregunta la comuna: la mayoría compra desde fuera de Santiago (Diego, 2026-12-27)."""
+    """No se pregunta la comuna ni de dónde es el cliente, sino dónde sería el despacho: la
+    mayoría compra desde fuera de Santiago (Diego, 2026-12-27 y 28)."""
     mensaje = str(salida.get("mensaje") or "")
     texto = _PREGUNTA.sub(
-        lambda m: PREGUNTA_DONDE if re.search(r"\bcomuna\b", m.group(0), re.IGNORECASE) else m.group(0), mensaje)
+        lambda m: PREGUNTA_DONDE if _PREGUNTA_ORIGEN.search(m.group(0)) else m.group(0), mensaje)
     return {**salida, "mensaje": texto} if texto != mensaje else salida
 
 
