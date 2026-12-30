@@ -245,6 +245,10 @@ class Outbox:
             if channel == "email":
                 return (EmailSender(credentials(client, "email")) if configured(client, "email")
                         else MissingClientSender("email", client))
+            if channel in ("messenger", "instagram") and configured(client, "meta_mensajes"):
+                from .meta_mensajes import MetaMessageSender
+                values = credentials(client, "meta_mensajes")
+                return MetaMessageSender(values["META_PAGE_ID"], values["META_PAGE_TOKEN"])
             if channel == "whatsapp":
                 if whatsapp_provider(client) == "web":
                     from .whatsapp_web import WhatsAppWebSender
@@ -252,6 +256,8 @@ class Outbox:
                 values = credentials(client, "whatsapp")
                 return (WhatsAppSender(values["WHATSAPP_PHONE_ID"], values["WHATSAPP_TOKEN"])
                         if configured(client, "whatsapp") else MissingClientSender("whatsapp", client))
+        if channel in ("messenger", "instagram") and (self.real or self.require_configured):
+            return MissingClientSender(channel, client or "este envío")   # jamás el mock en vivo
         if not self.real and not self.require_configured:
             return self._mock                       # mock mode: never real
         if channel == "whatsapp" and wa_creds and self._wa_factory:

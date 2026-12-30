@@ -12,6 +12,8 @@ FIELDS = {
     "vapi": ("VAPI_API_KEY", "VAPI_ASSISTANT_ID", "VAPI_PHONE_NUMBER_ID"),
     "whatsapp": ("WHATSAPP_TOKEN", "WHATSAPP_PHONE_ID", "WHATSAPP_PROVIDER",
                  "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN"),
+    # Messenger e Instagram: una Página con su token atiende los dos (zero/meta_mensajes.py).
+    "meta_mensajes": ("META_PAGE_ID", "META_PAGE_TOKEN", "META_IG_ID", "META_MENSAJES_ACTIVO"),
 }
 
 
@@ -37,6 +39,8 @@ def configured(client: str, channel: str) -> bool:
         return bool(values.get("VAPI_API_KEY"))
     if channel == "whatsapp":
         return bool(values.get("WHATSAPP_TOKEN") and values.get("WHATSAPP_PHONE_ID"))
+    if channel == "meta_mensajes":
+        return bool(values.get("META_PAGE_ID") and values.get("META_PAGE_TOKEN"))
     return False
 
 
@@ -53,6 +57,8 @@ def save_credentials(client: str, channel: str, updates: dict[str, str]) -> bool
         raise ValueError("integración inválida")
     if "WHATSAPP_PROVIDER" in updates and updates["WHATSAPP_PROVIDER"] not in ("web", "meta"):
         raise ValueError("proveedor de WhatsApp inválido")
+    if updates.get("META_MENSAJES_ACTIVO", "0") not in ("0", "1"):
+        raise ValueError("el interruptor de Messenger e Instagram es 0 o 1")
     backed_up = True
     for field, value in updates.items():
         clean = str(value).strip()
