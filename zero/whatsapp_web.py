@@ -61,6 +61,8 @@ def _max_age(message) -> int:
     if (not message.get('kind') and
             str(message.get('to_phone_id') or '') in config.WHATSAPP_LATE_REPLY_ACCOUNTS):
         return max(config.WHATSAPP_INBOUND_MAX_AGE_SECONDS, config.WHATSAPP_LATE_REPLY_MAX_AGE_SECONDS)
+    if message.get('kind') == 'meta_message':   # Meta reintenta hasta una hora; la ventana es de 24
+        return config.META_MENSAJES_MAX_AGE_SECONDS
     return config.WHATSAPP_INBOUND_MAX_AGE_SECONDS
 
 

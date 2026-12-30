@@ -253,6 +253,10 @@ function FilaLlave({ llave: { nombre, etiqueta, ayuda, configurada, final } }) {
 }
 
 const CHANNEL_FIELDS = {
+  meta_mensajes: [
+    ['META_PAGE_ID', 'ID de la Página de Facebook'], ['META_PAGE_TOKEN', 'Token de la Página', true],
+    ['META_IG_ID', 'ID de la cuenta de Instagram (opcional)'],
+  ],
   email: [
     ['SMTP_HOST', 'Servidor SMTP'], ['SMTP_PORT', 'Puerto (587)'],
     ['SMTP_USER', 'Usuario'], ['SMTP_PASS', 'Contraseña', true], ['SMTP_FROM', 'Remitente (correo)'],
@@ -304,20 +308,43 @@ function ClientChannelsCard({ client, canalAbierto }) {
         </MasDetalles>
       </div>
       {canal('whatsapp')}
-      {['email', 'vapi'].map((channel) => (
+      {(status?.meta_mensajes_disponible ? ['meta_mensajes', 'email', 'vapi'] : ['email', 'vapi']).map((channel) => (
         <details key={channel} open={canalAbierto === channel || undefined} className="group border-t border-zinc-200 pt-4">
           <summary className="cursor-pointer select-none list-none flex items-center justify-between gap-2 focus-ring rounded">
             <strong className="text-sm">{CHANNEL_NAMES[channel]} <span className="font-normal text-zinc-400">· opcional</span></strong>
             <EstadoCanal channel={channel} status={status} />
           </summary>
           <div className="mt-3">{canal(channel)}</div>
+          {channel === 'meta_mensajes' && <InterruptorMensajes client={client} status={status} />}
         </details>
       ))}
     </Card>
   )
 }
 
-const CHANNEL_NAMES = { email: 'Email SMTP', vapi: 'Llamadas Vapi', whatsapp: 'WhatsApp Cloud API' }
+/* Guardar el token no enciende nada: el agente contesta solo con este interruptor. */
+function InterruptorMensajes({ client, status }) {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const encendido = !!status?.meta_mensajes_activo
+  const cambiar = async () => {
+    setBusy(true)
+    try {
+      await api.setClientIntegration(client, 'meta_mensajes', { META_MENSAJES_ACTIVO: encendido ? '0' : '1' })
+      await qc.invalidateQueries({ queryKey: ['integrations', client] })
+      toast.success(encendido ? 'El agente dejó de contestar en Messenger e Instagram' : 'El agente contesta en Messenger e Instagram')
+    } catch (error) { toast.error(error.message) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+      <p className="text-sm text-zinc-500">{encendido ? 'El agente está contestando.' : 'Apagado: el agente no contesta. Antes de encenderlo, quita la respuesta instantánea de Meta.'}</p>
+      <Button variant="soft" onClick={cambiar} disabled={busy || (!encendido && !status?.meta_mensajes)}>{encendido ? 'Apagar agente' : 'Encender agente'}</Button>
+    </div>
+  )
+}
+
+const CHANNEL_NAMES = { meta_mensajes: 'Messenger e Instagram', email: 'Email SMTP', vapi: 'Llamadas Vapi', whatsapp: 'WhatsApp Cloud API' }
 
 function canalConfigurado(channel, status) {
   return channel === 'whatsapp' ? whatsappConectado(status) : status?.[channel]
