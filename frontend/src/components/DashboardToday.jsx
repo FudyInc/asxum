@@ -6,11 +6,15 @@ import { api } from '../lib/api'
 import { canSeePage } from '../lib/roles'
 import { showsAttentionQueue } from '../lib/whatsapp-attention'
 import { todayHeading, todayItems } from '../lib/hoy'
-import { Button, Card, Eyebrow, SectionTitle, Skeleton } from './ui'
+import { useClientLabel } from '../lib/clientLabels'
+import { WorkspaceHero } from './WorkspaceHero'
+import { Button, Card, Eyebrow, Skeleton } from './ui'
 
 function useTodayQuery(queryKey, queryFn, enabled, refetchInterval = 30_000) {
   return useQuery({ queryKey, queryFn, enabled, refetchInterval, retry: false })
 }
+
+const todayDate = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })
 
 const ICONS = { connection: Unplug, balance: Wallet, waiting: UserRound, questions: MessageCircleQuestion, chats: MessageCircle, drafts: FileCheck2 }
 
@@ -28,6 +32,7 @@ function Action({ to, variant = 'soft', children }) {
 }
 
 export default function DashboardToday({ client, role }) {
+  const clientLabel = useClientLabel()
   const canWhatsApp = canSeePage('/whatsapp', role, Boolean(role))
   const canApprove = canSeePage('/aprobar', role, Boolean(role))
   const admin = !role || role === 'admin'
@@ -61,7 +66,8 @@ export default function DashboardToday({ client, role }) {
   const { featured, rest } = today
 
   return <div className="grid gap-4">
-    <SectionTitle><span role="status">{todayHeading(today)}</span></SectionTitle>
+    <WorkspaceHero eyebrow={clientLabel(client)} title={<span role="status">{todayHeading(today)}</span>}
+      description={<span className="inline-block first-letter:uppercase">{todayDate.format(new Date())}</span>} />
     {canWhatsApp && !privacidad.visible && <AvisoPrivacidad consulta={privacidad} />}
     {featured.length > 0 && <Card className="overflow-hidden p-0">
       <ul className="divide-y divide-zinc-900/[0.07] dark:divide-white/[0.08]">
@@ -99,7 +105,7 @@ function Featured({ item }) {
       {item.detail && <p className="mt-1 text-sm text-zinc-600">{item.detail}</p>}
     </div>
     <div className="col-span-2 flex flex-wrap gap-2 sm:shrink-0">
-      {item.retry && <Button variant="outline" size="sm" onClick={() => item.retry()}>Reintentar</Button>}
+      {item.retry && <Button variant="outline" size="sm" className="max-sm:min-h-10" onClick={() => item.retry()}>Reintentar</Button>}
       {item.actions?.map(([label, to]) => <Action key={label} to={to} variant={unknown ? 'soft' : 'primary'}>{label}</Action>)}
     </div>
   </li>
