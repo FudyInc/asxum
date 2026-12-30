@@ -39,7 +39,7 @@ load_env()   # secrets locales (.env) — los de Render env ya están en os.envi
 from zero.cloud_env import backed_up_keys, load_into_environ, save_secret
 load_into_environ()   # + secretos guardados en la nube (sobreviven a redeploys)
 from zero.agents import build_agents
-from zero.config import (META_MENSAJES_CLIENTES, PLAN_WHATSAPP_CLIENTES, REGLAS_CLIENTES_CON_FLUJO, REGLAS_FLUJO_A_MEDIDA, REGLAS_PRESUPUESTO_GENERICAS,
+from zero.config import (PLAN_WHATSAPP_CLIENTES, REGLAS_CLIENTES_CON_FLUJO, REGLAS_FLUJO_A_MEDIDA, REGLAS_PRESUPUESTO_GENERICAS,
                          REGLAS_CLIENTE_DEFAULT, REGLAS_CLIENTE_ETIQUETAS, LOGIN_LOCK_BASE_SECONDS, LOGIN_MAX_FAILS_PER_IP, LOGIN_MAX_FAILS_PER_PAIR,
                          LOGIN_MAX_FAILS_PER_USER, LOGIN_MAX_TRUSTED_IPS_PER_USER, LOGIN_TRUSTED_IP_SECONDS,
                          LOGIN_MAX_TRACKED_KEYS, LOGIN_MAX_USERNAME_LEN, LOGIN_WINDOW_SECONDS, AGENCY_CLIENT_ID, CLIENT_DISPLAY_NAMES,
@@ -1562,7 +1562,6 @@ def client_integrations(client: str):
             "whatsapp_cloud": configured(client, "whatsapp"),
             "whatsapp_provider": whatsapp_provider(client),
             "meta_mensajes": configured(client, "meta_mensajes"),
-            "meta_mensajes_disponible": client in META_MENSAJES_CLIENTES,
             "meta_mensajes_activo": credentials(client, "meta_mensajes").get("META_MENSAJES_ACTIVO") == "1",
             "whatsapp_webhook_ready": bool(credentials(client, "whatsapp").get("WHATSAPP_APP_SECRET") and
                                            credentials(client, "whatsapp").get("WHATSAPP_VERIFY_TOKEN")),
@@ -1578,14 +1577,10 @@ def set_client_integration(client: str, channel: str, body: IntegrationCredentia
         raise HTTPException(status_code=404, detail="cliente no encontrado")
     if channel not in FIELDS or not set(body.values) <= set(FIELDS[channel]):
         raise HTTPException(status_code=400, detail="integración inválida")
-    if channel == "meta_mensajes":
-        if client not in META_MENSAJES_CLIENTES:
-            raise HTTPException(status_code=409, detail="Messenger e Instagram todavía no están disponibles para este negocio")
-        if body.values.get("META_MENSAJES_ACTIVO") == "1":
-            if not configured(client, channel):
-                raise HTTPException(status_code=409, detail="Guarda primero el ID y el token de la Página")
-            if not (os.environ.get("META_APP_SECRET") and os.environ.get("META_MENSAJES_VERIFY_TOKEN")):
-                raise HTTPException(status_code=409, detail="Falta META_APP_SECRET o META_MENSAJES_VERIFY_TOKEN en el servidor")
+    if channel == "meta_mensajes" and body.values.get("META_MENSAJES_ACTIVO") == "1":
+        from zero.meta_mensajes import falta_para_encender
+        if falta := falta_para_encender(client, memory):
+            raise HTTPException(status_code=409, detail=falta)
     if not any(str(v).strip() for v in body.values.values()):
         raise HTTPException(status_code=400, detail="no se entregaron credenciales")
     if channel == "whatsapp" and body.values.get("WHATSAPP_PROVIDER") == "web":
@@ -2598,7 +2593,8 @@ def _process_inbound_messages(msgs: list) -> list:
     agents, _ = _agents_whatsapp()
     zero = Zero(agents, memory=memory, crm=crm, outbox=make_outbox())
     from zero import meta_mensajes
-    return [meta_mensajes.procesar(m, abrir_memoria=lambda: make_memory(STATE_PATH), crm=crm, outbox=zero.outbox)
+    return [meta_mensajes.procesar(m, abrir_memoria=lambda: make_memory(STATE_PATH), crm=crm, outbox=zero.outbox,
+                                   conversar=zero.converse_result)
             if m.get("kind") == meta_mensajes.KIND else
             _process_review_group_message(memory, m, crm) if m.get("kind") == "review_group" else
             _process_owner_message(memory, crm, m) if m.get("kind") == "owner_message" else
@@ -2666,7 +2662,7 @@ async def meta_mensajes_inbound(req: Request):
         payload = json.loads(raw.decode("utf-8"))
     except ValueError:
         raise HTTPException(status_code=400, detail="JSON inválido")
-    return {"received": sum(claim_event(e["id"], e) for e in leer_eventos(payload))}
+    return {"received": sum(claim_event(e["id"], e) for e in leer_eventos(payload, list(make_memory(STATE_PATH).clients)))}
 
 
 @app.post("/api/webhooks/whatsapp-web")

@@ -308,7 +308,7 @@ function ClientChannelsCard({ client, canalAbierto }) {
         </MasDetalles>
       </div>
       {canal('whatsapp')}
-      {(status?.meta_mensajes_disponible ? ['meta_mensajes', 'email', 'vapi'] : ['email', 'vapi']).map((channel) => (
+      {['meta_mensajes', 'email', 'vapi'].map((channel) => (
         <details key={channel} open={canalAbierto === channel || undefined} className="group border-t border-zinc-200 pt-4">
           <summary className="cursor-pointer select-none list-none flex items-center justify-between gap-2 focus-ring rounded">
             <strong className="text-sm">{CHANNEL_NAMES[channel]} <span className="font-normal text-zinc-400">· opcional</span></strong>

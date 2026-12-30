@@ -31,6 +31,10 @@ def payload(texto="Hola", mid="m1", *, eco=False, objeto="page", cuenta="PAG", *
         {"sender": {"id": a}, "recipient": {"id": b}, "timestamp": int(time.time() * 1000), "message": mensaje}]}]}
 
 
+def leer(cuerpo):
+    return mm.leer_eventos(cuerpo, [C, "otro"])
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         carpeta = tempfile.TemporaryDirectory()
@@ -48,6 +52,8 @@ class Base(unittest.TestCase):
         memoria.set_client_agent_profile(C, {"whatsapp_number": "56911111111", "response_mode": "automatic"})
         memoria.save()
         self.crm = CRM(None)
+        self.poner(mock.patch.object(api, "STATE_PATH", self.estado))
+        self.conversar = mock.Mock(return_value={"reply": "Atendemos de 9 a 18.", "intent": "info"})
         self.salida = mock.Mock()
         self.salida.send.return_value = {"status": "sent", "ids": ["r1"], "error": None}
 
@@ -59,8 +65,9 @@ class Base(unittest.TestCase):
         return SessionMemory(self.estado)
 
     def atender(self, *args, **kw):
-        eventos = mm.leer_eventos(payload(*args, **kw))
-        return mm.procesar(eventos[0], abrir_memoria=self.memoria, crm=self.crm, outbox=self.salida)
+        eventos = leer(payload(*args, **kw))
+        return mm.procesar(eventos[0], abrir_memoria=self.memoria, crm=self.crm, outbox=self.salida,
+                           conversar=self.conversar)
 
     def huecos(self):
         return list((self.memoria().clients[C].get("knowledge_gaps") or {}).values())
@@ -85,15 +92,15 @@ class Recepcion(Base):
             self.assertEqual(cliente.get(url).status_code, 403)
 
     def test_apagado_u_otra_pagina_no_entra(self):
-        self.assertEqual(mm.leer_eventos(payload(cuenta="AJENA")), [])
+        self.assertEqual(leer(payload(cuenta="AJENA")), [])
         with mock.patch.dict(os.environ, {secret_key(C, "META_MENSAJES_ACTIVO"): ""}):
-            self.assertEqual(mm.leer_eventos(payload()), [])
+            self.assertEqual(leer(payload()), [])
 
     def test_instagram_y_formas_raras(self):
-        self.assertEqual(mm.leer_eventos(payload(objeto="instagram", cuenta="IG"))[0]["chat"], f"instagram:{PSID}")
+        self.assertEqual(leer(payload(objeto="instagram", cuenta="IG"))[0]["chat"], f"instagram:{PSID}")
         for raro in (None, [], {"object": "page", "entry": [None, {"messaging": [None, {}, {"message": 3}]}]},
                      payload(is_deleted=True)):
-            self.assertEqual(mm.leer_eventos(raro), [])
+            self.assertEqual(leer(raro), [])
 
     def test_mensaje_atrasado_por_reintento_de_meta_sigue_vigente(self):
         self.assertFalse(web._event_expired({"kind": mm.KIND, "timestamp": time.time() - 3600}, time.time()))
@@ -121,7 +128,7 @@ class Conversacion(Base):
 
     def test_el_equipo_contesta_mientras_se_redacta(self):
         def redacta(*a, **k):
-            eco = mm.leer_eventos(payload("Yo le respondo", "h1", eco=True))[0]
+            eco = leer(payload("Yo le respondo", "h1", eco=True))[0]
             web.claim_event(eco["id"], eco)
             return {"reply": "tarde"}
         self.agente.side_effect = redacta
@@ -129,7 +136,7 @@ class Conversacion(Base):
         self.salida.send.assert_not_called()
 
     def test_rafaga_responde_solo_al_ultimo(self):
-        posterior = mm.leer_eventos(payload("6x3", "m2"))[0]
+        posterior = leer(payload("6x3", "m2"))[0]
         web.claim_event(posterior["id"], posterior)
         self.atender("Hola", "m1")
         self.agente.assert_not_called()
@@ -200,7 +207,7 @@ class Envio(Base):
         self.assertEqual(caja.send({"client_id": "otro", "channel": "messenger", "to": "1", "body": "x"})["status"], "error")
 
     def test_la_cola_de_whatsapp_llama_a_este_camino(self):
-        evento = mm.leer_eventos(payload())[0]
+        evento = leer(payload())[0]
         with mock.patch.object(api, "make_crm", return_value=self.crm), \
              mock.patch.object(api, "make_memory", side_effect=lambda *_: self.memoria()), \
              mock.patch.object(api, "_agents_whatsapp", return_value=({}, "live")), \
@@ -208,19 +215,68 @@ class Envio(Base):
             self.assertTrue(api._process_inbound_messages([evento])[0]["delivery"]["status"] == "sent")
 
 
+class OtroNegocio(Base):
+    """Un negocio sin agente a medida usa el agente general, con sus mismos frenos."""
+
+    def setUp(self):
+        super().setUp()
+        self.poner(mock.patch.dict(os.environ, {
+            secret_key("otro", "META_PAGE_ID"): "PAG2", secret_key("otro", "META_PAGE_TOKEN"): "tok2",
+            secret_key("otro", "META_MENSAJES_ACTIVO"): "1"}))
+        self.admitir = self.poner(mock.patch("zero.planes.admitir", return_value=None))
+        self.devolver = self.poner(mock.patch("zero.planes.devolver_prepago"))
+        memoria = self.memoria()
+        memoria.register_client("otro", "STARTER")
+        memoria.save()
+
+    def test_responde_con_su_agente_y_controla_su_tope(self):
+        self.atender("¿Horario?", cuenta="PAG2")
+        self.agente.assert_not_called()
+        self.assertEqual(self.salida.send.call_args.args[0]["client_id"], "otro")
+        self.assertEqual(self.salida.send.call_args.args[0]["body"], "Atendemos de 9 a 18.")
+        self.assertTrue(self.admitir.call_args.kwargs["controlar_tope"])
+        self.assertIsNone(self.crm.get(C, CHAT))
+
+    def test_derivar_avisa_al_cliente_devuelve_saldo_y_pausa(self):
+        self.conversar.return_value = {"reply": "", "intent": "handoff", "gap_reason": "no está en la ficha"}
+        self.atender("¿Tienen garantía?", cuenta="PAG2")
+        self.assertIn("persona del equipo", self.salida.send.call_args.args[0]["body"])
+        self.devolver.assert_called_once()
+        self.assertTrue(self.memoria().get_whatsapp_handoff("otro", CHAT))
+        self.assertNotIn("garantía", self.aviso.call_args.args[0])   # privacidad: ASXUM no lee el chat
+
+    def test_aprendiz_no_envia_sin_aprobacion(self):
+        memoria = self.memoria()
+        memoria.set_client_agent_profile("otro", {"response_mode": "aprendiz"})
+        memoria.save()
+        self.atender("Hola", cuenta="PAG2")
+        self.conversar.assert_not_called()
+        self.salida.send.assert_not_called()
+
+    def test_optout_bloquea(self):
+        self.conversar.return_value = {"reply": "Entendido.", "intent": "optout"}
+        self.atender("no me interesa", cuenta="PAG2")
+        self.assertTrue(self.crm.is_blocked("otro", CHAT))
+
+
 class Panel(Base):
-    def test_no_enciende_sin_credenciales_ni_para_otro_negocio(self):
-        memoria = mock.Mock(clients={C: {}, "Petlabs": {}})
+    def test_solo_enciende_con_todo_listo(self):
         cuerpo = api.IntegrationCredentials(values={"META_MENSAJES_ACTIVO": "1"})
-        with mock.patch.object(api, "make_memory", return_value=memoria), \
-             mock.patch("zero.client_integrations.save_credentials", return_value=True) as guardar:
-            for negocio, quitar in (("Petlabs", {}), (C, {secret_key(C, "META_PAGE_TOKEN"): ""}),
-                                    (C, {"META_MENSAJES_VERIFY_TOKEN": ""})):
-                with mock.patch.dict(os.environ, quitar), self.assertRaises(api.HTTPException) as error:
-                    api.set_client_integration(negocio, "meta_mensajes", cuerpo)
+        def intento(ficha="Vendemos bordes", modo="automatic", **quitar):
+            memoria = self.memoria()
+            memoria.set_client_knowledge(C, ficha)
+            memoria.set_client_agent_profile(C, {"response_mode": modo})
+            memoria.save()
+            with mock.patch.dict(os.environ, quitar):
+                return api.set_client_integration(C, "meta_mensajes", cuerpo)
+        with mock.patch("zero.client_integrations.save_credentials", return_value=True) as guardar:
+            for caso in ({"ficha": ""}, {"modo": "manual"}, {"modo": "aprendiz"}, {"META_MENSAJES_VERIFY_TOKEN": ""},
+                         {secret_key(C, "META_PAGE_TOKEN"): ""}):
+                with self.subTest(caso=caso), self.assertRaises(api.HTTPException) as error:
+                    intento(**caso)
                 self.assertEqual(error.exception.status_code, 409)
             guardar.assert_not_called()
-            api.set_client_integration(C, "meta_mensajes", cuerpo)
+            intento()
             guardar.assert_called_once()
 
 

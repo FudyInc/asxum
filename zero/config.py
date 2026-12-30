@@ -1089,10 +1089,8 @@ META_OAUTH_PERMISOS = ("ads_read", "leads_retrieval", "pages_show_list", "pages_
                        "pages_manage_ads")
 META_OAUTH_ESTADO_TTL_S = 900
 
-# Messenger e Instagram (zero/meta_mensajes.py). Además de estar aquí, el negocio se enciende con
-# META_MENSAJES_ACTIVO=1 en Configuración; sin eso el agente no contesta. Hoy solo PoolEdge: su
-# agente a medida es el único que este camino sabe llamar.
-META_MENSAJES_CLIENTES = ("losetaschile",)
+# Messenger e Instagram (zero/meta_mensajes.py). Cada negocio se enciende con META_MENSAJES_ACTIVO=1
+# desde Configuración; sin eso el agente no contesta.
 META_MENSAJES_MAX_BYTES = 1000            # tope de Instagram; Messenger admite más
 META_MENSAJES_MAX_AGE_SECONDS = 23 * 3600  # Meta permite responder hasta 24 h después
 META_MENSAJES_PAUSA_HORAS = 12            # chat que pidió una persona: el agente calla este plazo

@@ -14,7 +14,8 @@ import re
 import urllib.error
 import urllib.request
 from contextlib import closing
-from typing import Any, Callable, Dict, List, Optional
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from . import config, planes, privacidad
 from .client_integrations import configured, credentials
@@ -38,14 +39,27 @@ def firma_valida(raw: bytes, cabecera: Optional[str]) -> bool:
 
 
 def activo(client: str) -> bool:
-    return (client in config.META_MENSAJES_CLIENTES and configured(client, "meta_mensajes")
+    return (configured(client, "meta_mensajes")
             and credentials(client, "meta_mensajes").get("META_MENSAJES_ACTIVO") == "1")
 
 
-def _cliente(canal: str, cuenta: str) -> Optional[str]:
+def falta_para_encender(client: str, memory: Any) -> str:
+    """Lo que impide encender el agente en este canal, o "" si está todo."""
+    if not configured(client, "meta_mensajes"):
+        return "Guarda primero el ID y el token de la Página"
+    if not (os.environ.get("META_APP_SECRET") and os.environ.get("META_MENSAJES_VERIFY_TOKEN")):
+        return "Falta META_APP_SECRET o META_MENSAJES_VERIFY_TOKEN en el servidor"
+    if (memory.get_client_agent_profile(client).get("response_mode") or "automatic") != "automatic":
+        return "El agente de este negocio no está en modo automático"
+    if not (memory.get_client_knowledge(client) or "").strip():
+        return "Primero cuéntale al agente sobre el negocio en Conectar"
+    return ""
+
+
+def _cliente(canal: str, cuenta: str, clientes: Iterable[str]) -> Optional[str]:
     """El negocio encendido dueño de esa Página o cuenta de Instagram, si es exactamente uno."""
     campo = "META_PAGE_ID" if canal == "messenger" else "META_IG_ID"
-    hallados = [c for c in config.META_MENSAJES_CLIENTES
+    hallados = [c for c in clientes
                 if cuenta and activo(c) and credentials(c, "meta_mensajes").get(campo) == cuenta]
     return hallados[0] if len(hallados) == 1 else None
 
@@ -62,7 +76,7 @@ def _texto(evento: Dict[str, Any], mensaje: Dict[str, Any]) -> str:
     return "[adjunto]" if mensaje.get("is_unsupported") else ""
 
 
-def leer_eventos(payload: Any) -> List[Dict[str, Any]]:
+def leer_eventos(payload: Any, clientes: Iterable[str]) -> List[Dict[str, Any]]:
     """Mensajes de clientes y respuestas del equipo, solo de negocios encendidos. Nunca levanta."""
     canal = CANALES.get(payload.get("object")) if isinstance(payload, dict) else None
     if not canal:
@@ -78,7 +92,7 @@ def leer_eventos(payload: Any) -> List[Dict[str, Any]]:
                 eco = bool(mensaje.get("is_echo"))
                 emisor, receptor = str(evento["sender"]["id"]), str(evento["recipient"]["id"])
                 cuenta, persona = (emisor, receptor) if eco else (receptor, emisor)
-                client = _cliente(canal, cuenta)
+                client = _cliente(canal, cuenta, clientes)
                 texto = _texto(evento, mensaje)
                 if not client or not persona or not (texto or eco):
                     continue
@@ -199,12 +213,21 @@ def _material_por_whatsapp(res: Dict[str, Any], numero: str) -> Optional[str]:
 
 
 def _presupuesto(res: Dict[str, Any], canal: str, data: Any) -> Optional[str]:
+    if res.get("presupuesto"):
+        from .presupuestos import formatear_borrador
+        return formatear_borrador(res["presupuesto"], empresa=data.rules()["display_name"],
+                                  cliente=f"Cliente de {NOMBRES[canal]}", telefono="")
     from .losetas_budget import format_internal_budget, format_paver_order_draft
     sin_numero = "00000000"   # el formato exige un teléfono y aquí no hay: se cambia por el canal
     texto = (format_internal_budget(res["quote"], profile_name=None, phone=sin_numero,
                                     tone=res.get("selected_tone"), data=data) if res.get("quote") else
              format_paver_order_draft(res["paver_order"], profile_name=None, phone=sin_numero, data=data))
     return texto and texto.replace(f"Número: +{sin_numero}", f"Canal: {NOMBRES[canal]}")
+
+
+def _automatico(memory: Any, client: str) -> bool:
+    """Manual y Aprendiz callan: la aprobación de Aprendiz solo sabe enviar por WhatsApp."""
+    return (memory.get_client_agent_profile(client).get("response_mode") or "automatic") == "automatic"
 
 
 def _abrir_ficha(crm: Any, evento: Dict[str, Any]) -> None:
@@ -217,13 +240,15 @@ def _abrir_ficha(crm: Any, evento: Dict[str, Any]) -> None:
 
 
 def procesar(evento: Dict[str, Any], *, abrir_memoria: Callable[[], Any], crm: Any,
-             outbox: Any) -> Dict[str, Any]:
-    """Atiende un evento de la cola. Todo desenlace deja rastro: respuesta, pausa o Atención."""
+             outbox: Any, conversar: Callable[..., Dict[str, Any]]) -> Dict[str, Any]:
+    """`conversar` es `Zero.converse_result`, el agente de los negocios sin agente a medida.
+
+    Atiende un evento de la cola. Todo desenlace deja rastro: respuesta, pausa o Atención."""
     hecho = {"matched": True, "manual_review": True, "client": evento["client"]}
     if not activo(evento["client"]):   # se apagó con el mensaje en cola
         return {**hecho, "motivo": "apagado"}
     try:
-        return {**hecho, **_procesar(evento, abrir_memoria, crm, outbox)}
+        return {**hecho, **_procesar(evento, abrir_memoria, crm, outbox, conversar)}
     except Exception:   # noqa: BLE001 — sin esto el cliente espera y nadie se entera
         _log.exception("%s: mensaje sin atender", evento["canal"])
         memory = abrir_memoria()
@@ -250,14 +275,27 @@ def _derivar(memory: Any, evento: Dict[str, Any], motivo: str, detalle: str = ""
                reason=motivo[:200], status=aviso.get("status"))
 
 
+def _enviar(memory: Any, evento: Dict[str, Any], outbox: Any, texto: str) -> Dict[str, Any]:
+    from .whatsapp_web import claim_event
+    entrega = outbox.send({"channel": evento["canal"], "client_id": evento["client"],
+                           "to": evento["persona"], "body": texto})
+    for mid in entrega.get("ids") or []:
+        claim_event(_marca_enviado(mid))   # su eco no es una respuesta del equipo
+    if entrega["status"] == "sent":
+        memory.add_turn(evento["client"], evento["chat"], "agent", texto)
+    return entrega
+
+
 def _procesar(evento: Dict[str, Any], abrir_memoria: Callable[[], Any], crm: Any,
-              outbox: Any) -> Dict[str, Any]:
+              outbox: Any, conversar: Callable[..., Dict[str, Any]]) -> Dict[str, Any]:
     from .client_data import client_data
     from .losetas_agent import responder
     from .orchestrator import _HUMAN_REQUEST_RE, _UPSET_RE, _skip_repeated_agent_budget
-    from .whatsapp_web import claim_event
     client, chat, canal, texto = evento["client"], evento["chat"], evento["canal"], evento["text"]
     memory = abrir_memoria()
+    a_medida = client == "losetaschile"
+    # PoolEdge deriva en silencio (WHATSAPP_SILENT_REVIEW_CLIENTS); en el resto el cliente se entera.
+    callado = client_data(memory, client).rules()["silent_review"]
 
     if evento["eco"]:
         if _es_nuestro(evento):
@@ -270,8 +308,7 @@ def _procesar(evento: Dict[str, Any], abrir_memoria: Callable[[], Any], crm: Any
     _abrir_ficha(crm, evento)
     previos = memory.get_conversation(client, chat)
     memory.add_turn(client, chat, "lead", texto)
-    if (memory.get_client_agent_profile(client).get("response_mode") == "manual"
-            or memory.get_whatsapp_handoff(client, chat) or texto == "[sticker]"):
+    if not _automatico(memory, client) or memory.get_whatsapp_handoff(client, chat) or texto == "[sticker]":
         memory.save()
         return {"motivo": "en manos del equipo"}
     persona = ("El contacto pidió atención humana" if _HUMAN_REQUEST_RE.search(texto) else
@@ -280,56 +317,72 @@ def _procesar(evento: Dict[str, Any], abrir_memoria: Callable[[], Any], crm: Any
     if persona:
         memory.set_whatsapp_handoff(client, chat, persona, ttl_hours=config.META_MENSAJES_PAUSA_HORAS)
         _derivar(memory, evento, persona, urgente=True)
+        if not callado:
+            _enviar(memory, evento, outbox, config.WHATSAPP_HUMAN_REQUEST_ACK_GENERICO)
         memory.save()
         return {"motivo": persona}
     if _pendiente(evento):   # ya hay algo posterior en este chat: se responde (o calla) en ese turno
         memory.save()
         return {"motivo": "hay un mensaje posterior"}
     # El agente de PoolEdge revisa su propio tope diario; aquí se cuenta la conversación.
-    bloqueo = planes.admitir(memory, client, chat, controlar_tope=False)
+    bloqueo = planes.admitir(memory, client, chat, controlar_tope=not a_medida)
     data = client_data(memory, client)
     memory.save()
-    res = ({"reply": "", "review_reason": bloqueo} if bloqueo else
-           responder(texto, previos, knowledge=data.knowledge(), pricing_raw=data.price_raw(), nombres=[]))
+    if bloqueo:
+        res = {"reply": "", "review_reason": bloqueo}
+    elif a_medida:
+        res = responder(texto, previos, knowledge=data.knowledge(), pricing_raw=data.price_raw(), nombres=[])
+    else:
+        inicio, res = datetime.now(timezone.utc), {}
+        try:
+            # channel="whatsapp" a propósito: activa la revisión de montos inventados y el saludo.
+            res = conversar(client, texto, lead=crm.get(client, chat), channel="whatsapp", history=previos)
+        finally:
+            if not res.get("reply"):
+                planes.devolver_prepago(memory, client, chat, inicio)
 
     # Redactar tarda: se relee el estado para no pisar lo guardado mientras tanto ni al equipo.
     memory = abrir_memoria()
-    if (memory.get_client_agent_profile(client).get("response_mode") == "manual"
-            or memory.get_whatsapp_handoff(client, chat) or _pendiente(evento) or not activo(client)):
+    if (not _automatico(memory, client) or memory.get_whatsapp_handoff(client, chat)
+            or _pendiente(evento) or not activo(client)):
         return {"motivo": "cambió el chat durante la redacción"}
     if res.get("wait"):
         return {"motivo": "sin respuesta necesaria"}
-    if res.get("quote") or res.get("paver_order"):
+    if a_medida and (res.get("quote") or res.get("paver_order")):
         res = _skip_repeated_agent_budget(memory, client, chat, res)
-    if res.get("quote") or res.get("paver_order"):
+    if res.get("presupuesto") or (a_medida and (res.get("quote") or res.get("paver_order"))):
         # Como en WhatsApp: el presupuesto automático lo revisa una persona, nunca va directo.
         borrador = _presupuesto(res, canal, client_data(memory, client)) or "No se pudo armar el borrador."
         _derivar(memory, evento, "Presupuesto por revisar y enviar", borrador, urgente=True)
         crm.log(client, chat, "awaiting_human", borrador)
         crm.save()
-    elif not (res.get("reply") or "").strip():
-        _derivar(memory, evento, res.get("review_reason") or "El agente no pudo redactar una respuesta")
+    elif res.get("intent") == "handoff" or not (res.get("reply") or "").strip():
+        _derivar(memory, evento, res.get("review_reason") or res.get("gap_reason") or
+                 "El agente no pudo redactar una respuesta")
+        if not callado:
+            memory.set_whatsapp_handoff(client, chat, "Consulta derivada al equipo",
+                                        ttl_hours=config.META_MENSAJES_PAUSA_HORAS)
+            _enviar(memory, evento, outbox, config.WHATSAPP_HUMAN_REQUEST_ACK_GENERICO)
         memory.save()
         return {"motivo": "derivado"}
-    if res.get("attention"):
-        _derivar(memory, evento, res["attention"], urgente=True)
+    if res.get("attention") or res.get("avisar_equipo"):
+        _derivar(memory, evento, res.get("attention") or res["avisar_equipo"], urgente=True)
 
     numero = re.sub(r"\D", "", str(memory.get_client_agent_profile(client).get("whatsapp_number") or ""))
-    reply = _material_por_whatsapp(res, numero)
+    reply = _material_por_whatsapp(res, numero) if a_medida else res["reply"].strip()
     if reply is None:
         _derivar(memory, evento, "Pidió el catálogo o los colores", urgente=True)
     if not reply:
         memory.save()
         return {"motivo": "derivado"}
-    entrega = outbox.send({"channel": canal, "client_id": client, "to": evento["persona"], "body": reply})
-    for mid in entrega.get("ids") or []:
-        claim_event(_marca_enviado(mid))
+    entrega = _enviar(memory, evento, outbox, reply)
     if entrega["status"] == "sent":
-        memory.add_turn(client, chat, "agent", reply)
         planes.registrar_respuesta(memory, client)
     else:
         _derivar(memory, evento, f"No salió la respuesta ({entrega.get('error')})", urgente=True)
     crm.log(client, chat, "auto_reply" if entrega["status"] == "sent" else "auto_reply_failed", reply[:140])
+    if res.get("intent") == "optout":
+        crm.block(client, chat, reason="optout")
     crm.save()
     memory.save()
     return {"delivery": entrega, "reply": reply}
