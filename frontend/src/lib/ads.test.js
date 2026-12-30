@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { validCampaignPlan, campaignReview, budgetPace, firstOfMonthChile, money, num, todayChile, VERDICT, visiblePaidAds } from './ads.js'
+import { validCampaignPlan, campaignReview, budgetPace, daysAgoChile, firstOfMonthChile, money, num, todayChile, VERDICT, visiblePaidAds } from './ads.js'
 
 test('el mes se calcula en hora de Chile, no del navegador', () => {
   // 2026-12-01 02:00 UTC = 2026-11-30 23:00 en Santiago (UTC-3 en verano).
   const now = new Date('2026-12-01T02:00:00Z')
   assert.deepEqual(todayChile(now), { y: 2026, m: 11, d: 30 })
   assert.equal(firstOfMonthChile(now), '2026-11-01')
+})
+
+test('los últimos N días cuentan hoy, en hora de Chile, y cruzan mes y año', () => {
+  assert.equal(daysAgoChile(7, new Date('2026-12-01T02:00:00Z')), '2026-11-24')   // en Chile aún es 30-11
+  assert.equal(daysAgoChile(30, new Date('2027-01-05T15:00:00Z')), '2026-12-07')
 })
 
 test('sin presupuesto no se inventa uno', () => {

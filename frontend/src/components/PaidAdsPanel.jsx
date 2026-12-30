@@ -9,13 +9,15 @@ import { Card, Button, Badge, Skeleton, Spinner, Eyebrow, SectionTitle } from '.
 import { Segmented } from './Segmented'
 import { WorkspaceSectionHeading } from './WorkspaceHero'
 import { fade, surface, staggerDense } from '../lib/motion'
-import { firstOfMonthChile, money, num, finite, VERDICT, visiblePaidAds } from '../lib/ads'
+import { daysAgoChile, firstOfMonthChile, money, num, finite, VERDICT, visiblePaidAds } from '../lib/ads'
 
 /* Anuncios pagados de Meta: cada anuncio con su veredicto en lenguaje simple,
    lo que costó y cuántas consultas trajo. Las métricas técnicas van plegadas.
    Solo lectura: el texto propuesto es para copiarlo, nada se publica desde aquí. */
 
 const PERIODS = [
+  { value: '7d', label: '7 días' },
+  { value: '30d', label: '30 días' },
   { value: 'month', label: 'Este mes' },
   { value: 'all', label: 'Todo' },
 ]
@@ -53,7 +55,7 @@ export function PaidAdsPanel({ client, campaigns }) {
   const [scope, setScope] = useState('active')
   const [period, setPeriod] = useState('all')
   useEffect(() => { setSort('spend'); setScope('active') }, [client])
-  const since = period === 'month' ? firstOfMonthChile() : undefined
+  const since = period === 'month' ? firstOfMonthChile() : period === '7d' ? daysAgoChile(7) : period === '30d' ? daysAgoChile(30) : undefined
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['campaign-ads', client, since ?? 'all'], queryFn: () => api.campaignAds(client, since),
     enabled: !!client, retry: false,
@@ -77,7 +79,7 @@ export function PaidAdsPanel({ client, campaigns }) {
           : 'Cada anuncio con su veredicto, lo que costó y las consultas que trajo.'}>
         <div className="flex flex-wrap items-center gap-2">
           {campaigns && <Segmented options={[{ value: 'active', label: 'Activos' }, { value: 'history', label: 'Historial' }]} value={scope} onChange={setScope} />}
-          <Segmented options={PERIODS} value={period} onChange={setPeriod} />
+          <Segmented options={PERIODS} label="Período" value={period} onChange={setPeriod} />
           {items.length > 1 && <Segmented options={SORTS} value={sort} onChange={setSort} />}
         </div>
       </WorkspaceSectionHeading>
@@ -94,9 +96,9 @@ export function PaidAdsPanel({ client, campaigns }) {
         </motion.div>
       ) : items.length === 0 ? (
         <Card className="py-14 text-center">
-          <div className="font-semibold text-zinc-500">{campaigns && scope === 'active' ? 'No hay anuncios activos con gasto en este período' : period === 'month' ? 'Sin gasto en anuncios este mes' : 'Sin anuncios pagados'}</div>
+          <div className="font-semibold text-zinc-500">{campaigns && scope === 'active' ? 'No hay anuncios activos con gasto en este período' : period !== 'all' ? 'Sin gasto en anuncios en este período' : 'Sin anuncios pagados'}</div>
           <p className="text-sm text-zinc-400 mt-1">
-            {campaigns && scope === 'active' ? 'Puedes revisar «Historial» para ver anuncios de campañas anteriores.' : period === 'month' ? 'Revisa «Todo» para ver anuncios de meses anteriores.' : 'Meta respondió, pero esta cuenta no tiene anuncios con gasto.'}
+            {campaigns && scope === 'active' ? 'Puedes revisar «Historial» para ver anuncios de campañas anteriores.' : period !== 'all' ? 'Revisa «Todo» para ver anuncios anteriores.' : 'Meta respondió, pero esta cuenta no tiene anuncios con gasto.'}
           </p>
         </Card>
       ) : (
