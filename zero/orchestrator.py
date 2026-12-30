@@ -6,6 +6,7 @@ state change, and assembles the client deliverable.
 """
 from __future__ import annotations
 
+import copy
 from functools import partial
 
 import difflib
@@ -1195,7 +1196,13 @@ class Zero:
         # así cada corrida se adapta al negocio del cliente sin re-enviarlo.
         icp = normalize_icp(icp or self.memory.get_client_icp(client_id))
 
-        self.memory.register_client(client_id, tier)
+        # La corrida tarda minutos y se guarda al final: con esta copia se escribe solo lo que
+        # cambió ella, sin pisar altas o ajustes hechos mientras tanto.
+        base = (copy.deepcopy(self.memory.snapshot()),
+                copy.deepcopy(self.crm.leads) if self.crm else {})
+        # Buscar leads no cambia un plan ya registrado; eso se hace en Clientes.
+        if not self.memory.clients.get(client_id, {}).get("tier"):
+            self.memory.register_client(client_id, tier)
         if not is_empty(icp):
             self.memory.set_client_icp(client_id, icp)
         # Mercado activo (ver zero.config.ACTIVE_MARKET_REGIONS): si nadie definió
@@ -1222,7 +1229,7 @@ class Zero:
             constraints=Constraints(max_items=max_items, channels=channels),
         ))
         if disc.status == "error":
-            return self._fail(client_id, "discover", disc)
+            return self._fail(client_id, "discover", disc, base)
         raw_leads = [Lead.from_dict(d) for d in disc.result.get("leads", [])]
         for lead in raw_leads:
             self._avisar(on_progress, empresa=lead.company, etapa="descubierta")
@@ -1247,12 +1254,12 @@ class Zero:
                 constraints=Constraints(max_items=max_items, channels=channels),
             ))
         if qual.status == "error":
-            return self._fail(client_id, "qualify", qual)
+            return self._fail(client_id, "qualify", qual, base)
         scored = _merge_qualifier_scores(raw_leads, qual.result.get("leads", []))
         if raw_leads and all(lead.score is None for lead in scored):
             # Sin puntajes no hay calificación: descartar a todos culparía a las empresas.
             qual.notes = "La IA no devolvió puntajes, así que no se descartó ni guardó ninguna empresa."
-            return self._fail(client_id, "qualify", qual)
+            return self._fail(client_id, "qualify", qual, base)
         for lead in scored:
             self._avisar(on_progress, empresa=lead.company, etapa="calificada",
                          score=lead.score)
@@ -1326,9 +1333,7 @@ class Zero:
             "outreach": messages,
         }
         self.memory.log("delivered", client=client_id, qualified=len(qualified))
-        self.memory.save()
-        if self.crm:
-            self.crm.save()
+        self._guardar_corrida(base)
         return deliverable
 
     # --- follow-ups (TRACKER) -----------------------------------------------
@@ -3483,8 +3488,15 @@ class Zero:
             "open_sequences": open_sequences,
         }
 
-    def _fail(self, client_id: str, stage: str, resp: AgentResponse) -> Dict[str, Any]:
+    def _guardar_corrida(self, base: tuple, con_crm: bool = True) -> None:
+        from .aprendiz import estado_lock
+        with estado_lock:
+            self.memory.guardar_cambios(base[0])
+            if con_crm and self.crm:
+                self.crm.guardar_cambios(base[1])
+
+    def _fail(self, client_id: str, stage: str, resp: AgentResponse, base: tuple) -> Dict[str, Any]:
         self.memory.set_stage(client_id, f"error:{stage}")
         self.memory.log("pipeline_error", client=client_id, stage=stage, notes=resp.notes)
-        self.memory.save()
+        self._guardar_corrida(base, con_crm=False)
         return {"client_id": client_id, "error": stage, "notes": resp.notes}

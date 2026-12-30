@@ -18,7 +18,7 @@ from .config import (DEFAULT_VENDOR_ID, GAP_INTENCION_GENERICA, GAP_MAX_CARACTER
                      GAP_PALABRAS_DE_CORTESIA, GAP_PALABRAS_DE_MEDIDA, GAP_PALABRAS_DE_RESPUESTA,
                      GAP_SALUDOS, GAP_SIEMPRE_SE_REGISTRA, MAX_KNOWLEDGE_VERSIONS,
                      MAX_TEST_CASES_PER_CLIENT, followup_step)
-from .persistence import load_json, save_json
+from .persistence import fusionar, load_json, save_json
 from .vendors import seed_vendors
 
 
@@ -713,6 +713,14 @@ class SessionMemory:
         Para escritores de larga duración que no deben pisar escrituras ajenas."""
         if self.path and self.path.exists():
             self._load()
+
+    def guardar_cambios(self, base: Dict[str, Any]) -> None:
+        """Guarda solo lo que cambió desde `base` (copia de `snapshot()` al empezar), encima de
+        lo que otros hayan guardado mientras tanto."""
+        mia = self.snapshot()
+        self.reload()
+        self._restore(fusionar(base, mia, self.snapshot()))
+        self.save()
 
     def _load(self) -> None:
         # load_json ya intenta el .bak antes de rendirse; si igual falla, propaga

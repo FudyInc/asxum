@@ -8,7 +8,8 @@ export const MAX_SIN_BUSQUEDA = 6
 
 /* Estado del agente en una palabra + una frase, a partir del checklist de onboarding.
    - sin datos (cargando o error) → 'desconocido': no se afirma nada que no se vio.
-   - todo lo obligatorio listo   → 'listo'.
+   - todo lo obligatorio listo   → 'listo', salvo que no esté respondiendo solo: sin
+     conversaciones o en manual → 'pausa'; en aprendiz → 'aprendiz'.
    - WhatsApp conectado, falta otra cosa → 'falta' («Conectado, falta …»).
    - sin WhatsApp                → 'falta' («Falta conectar WhatsApp»). */
 export function resumenAgente(status) {
@@ -21,6 +22,9 @@ export function resumenAgente(status) {
   const siguiente = siguientePaso(pasos)
   // `listo` del backend manda; sin él, se deduce de lo obligatorio.
   const listo = typeof status.listo === 'boolean' ? status.listo && !siguiente : !siguiente
+  if (listo && status.sin_saldo) return { estado: 'pausa', palabra: 'Sin saldo', frase: 'No responde: se acabaron sus conversaciones.', listos, total, conectado }
+  if (listo && status.modo === 'manual') return { estado: 'pausa', palabra: 'Manual', frase: 'Configurado, pero en modo manual: no responde solo.', listos, total, conectado }
+  if (listo && status.modo === 'aprendiz') return { estado: 'aprendiz', palabra: 'Aprendiz', frase: 'Propone respuestas y espera tu aprobación.', listos, total, conectado }
   if (listo) return { estado: 'listo', palabra: 'Listo', frase: 'El agente tiene todo lo obligatorio.', listos, total, conectado }
   if (!conectado) return { estado: 'falta', palabra: 'Falta', frase: 'Falta conectar WhatsApp.', listos, total, conectado }
   return {
@@ -28,6 +32,16 @@ export function resumenAgente(status) {
     frase: `Conectado; falta ${siguiente ? siguiente.titulo.toLowerCase() : 'revisar el alta'}.`,
     listos, total, conectado,
   }
+}
+
+// El id interno: solo letras y números. Las tildes y la ñ pasan a su letra base.
+export const idDeNombre = (nombre) => normalizar(nombre).replace(/[^a-z0-9]/g, '')
+
+// «$79.000» → 79000. Vacío → null; algo que no es un monto → NaN.
+export function montoClp(texto) {
+  const limpio = String(texto ?? '').replace(/[$\s.]/g, '')
+  if (!limpio) return null
+  return /^\d+$/.test(limpio) ? Number(limpio) : NaN
 }
 
 export function textoPasos(resumen) {

@@ -77,6 +77,33 @@ def save_json(path: Path, data: Any) -> None:
         raise
 
 
+_FALTA = object()
+
+
+def fusionar(base: Any, mia: Any, actual: Any) -> Any:
+    """Fusión de tres vías para quien trabajó minutos sobre una copia: aplica sobre `actual`
+    (lo que hay guardado ahora) solo lo que `mia` cambió respecto de `base` (la copia al
+    empezar). Si los dos cambiaron el mismo valor, manda `mia`. En las listas solo se agrega
+    lo nuevo: un borrado o una edición dentro de una lista no se traspasa."""
+    if mia == base:
+        return actual
+    if isinstance(mia, dict) and isinstance(actual, dict):
+        base = base if isinstance(base, dict) else {}
+        out = dict(actual)
+        for k in {**base, **mia}:
+            valor = fusionar(base.get(k, _FALTA), mia.get(k, _FALTA), actual.get(k, _FALTA))
+            if valor is _FALTA:
+                out.pop(k, None)
+            else:
+                out[k] = valor
+        return out
+    if isinstance(mia, list) and isinstance(actual, list):
+        base = base if isinstance(base, list) else []
+        nuevos = mia[len(base):] if mia[:len(base)] == base else [x for x in mia if x not in base]
+        return actual + [x for x in nuevos if x not in actual]
+    return mia
+
+
 def load_json(path: Path) -> Any:
     """Lee `path`; si está corrupto/falla, intenta `<path>.bak` (con aviso por
     stderr) antes de levantar `RuntimeError`. El caller decide qué hacer con el

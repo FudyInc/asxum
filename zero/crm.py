@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .config import CRM_STAGES
-from .persistence import load_json, save_json
+from .persistence import fusionar, load_json, save_json
 
 # Qué campos de un lead persiste el CRM. Lo que no esté acá se descarta en
 # upsert(), en silencio: el contrato es esta tupla, no `contracts.Lead`.
@@ -319,6 +319,21 @@ class CRM:
         if not self.path:
             return
         save_json(self.path, {"leads": self.leads})
+
+    def guardar_cambios(self, base: Dict[str, Any]) -> None:
+        """Como `SessionMemory.guardar_cambios`, con `base` = copia de `leads` al empezar.
+        Si alguien movió un lead mientras tanto (p. ej. a ganado), su etapa manda.
+        OJO: sin archivo es un `save()` normal; `SupabaseCRM` sube todas las filas que cargó
+        y ahí el último que escribe todavía gana."""
+        if self.path and self.path.exists():
+            mia = self.leads
+            self._load()
+            movidos = {rid: r["stage"] for rid, r in self.leads.items()
+                       if rid in base and r.get("stage") != base[rid].get("stage")}
+            self.leads = fusionar(base, mia, self.leads)
+            for rid, stage in movidos.items():
+                self.leads[rid]["stage"] = stage
+        self.save()
 
     def _load(self) -> None:
         # load_json ya intenta el .bak antes de rendirse; si igual falla, propaga

@@ -392,6 +392,9 @@ function RunModal({ open, onClose, onStarted }) {
   // Sin cliente por defecto: con acme, demo, heladerias y zeroai ya borrados del CRM, ese
   // default resucitaba un cliente de prueba en la base real con solo abrir el modal.
   const [form, setForm] = useState({ client: '', tier: 'GROWTH', query: '', count: 8, autoSend: false, provider: 'groq', ...EMPTY_ICP })
+  // El plan se cambia en Clientes: aquí solo se elige para un negocio que aún no tiene.
+  const { data: cuentas } = useQuery({ queryKey: ['accounts'], queryFn: api.accounts, enabled: open && !scoped, retry: false })
+  const planActual = cuentas?.accounts?.find((a) => a.client === form.client.trim())?.tier
   const [starting, setStarting] = useState(false)
   const [runError, setRunError] = useState('')
   const [showIcp, setShowIcp] = useState(false)
@@ -510,9 +513,9 @@ function RunModal({ open, onClose, onStarted }) {
                   <Input value={form.client} onChange={(e) => { setForm({ ...form, client: e.target.value }); setIcpLoaded(false) }} placeholder="nombre del cliente" />
                 )}</div>
               {!scoped && <div><label className="block text-xs text-zinc-500 mb-1">Plan</label>
-                <Select className="w-full" value={form.tier} onChange={(e) => setForm({ ...form, tier: e.target.value })}>
+                {planActual ? <div className="text-sm font-medium py-2">{cuentas.plans?.[planActual]?.segment || planActual}</div> : <Select className="w-full" value={form.tier} onChange={(e) => setForm({ ...form, tier: e.target.value })}>
                   {['STARTER', 'GROWTH', 'SCALE', 'ENTERPRISE'].map((t) => <option key={t}>{t}</option>)}
-                </Select></div>}
+                </Select>}</div>}
             </div>
             <div><label className="block text-xs text-zinc-500 mb-1">Búsqueda</label>
               <Input value={form.query} onChange={(e) => setForm({ ...form, query: e.target.value })} placeholder="agencias de marketing en Santiago" /></div>

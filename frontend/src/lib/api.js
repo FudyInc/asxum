@@ -84,8 +84,10 @@ export const api = {
   avances: () => req('/api/avances').then((d) => d.entries),
   clients: () => req('/api/clients').then((d) => { setClientLabels(d.labels); return d.clients }),
   accounts: () => req('/api/accounts'),
-  setPlan: (c, tier) =>
-    req('/api/accounts/' + q(c) + '/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tier }) }),
+  guardarNegocio: (c, datos) =>
+    req('/api/accounts/' + q(c) + '/datos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) }),
+  setPlan: (c, tier, nombre) =>
+    req('/api/accounts/' + q(c) + '/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tier, ...(nombre ? { nombre } : {}) }) }),
   kpis: (c) => req('/api/kpis?client=' + q(c)),
   pooledgeExcelReview: (c) => req('/api/pooledge/excel-review?client=' + q(c)),
   board: (c) => req('/api/board?client=' + q(c)),
