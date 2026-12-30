@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { resumenAgente, textoPasos, mostrarBusqueda, filtrarClientes, rutaOnboarding } from './clientes-tarjeta.js'
+import { idDeNombre, montoClp, resumenAgente, textoPasos, mostrarBusqueda, filtrarClientes, rutaOnboarding } from './clientes-tarjeta.js'
 
 // Forma real de /api/onboarding/status (zero/onboarding.py): items con clave/ok/obligatorio + listo.
 const OBLIG = ['ficha', 'catalogo', 'faq', 'whatsapp_conectado']
@@ -64,4 +64,24 @@ test('filtra por id o nombre visible, sin tildes ni mayúsculas', () => {
 
 test('ruta al onboarding con el id escapado', () => {
   assert.equal(rutaOnboarding('mar austral'), '/clientes/mar%20austral/onboarding')
+})
+
+test('el alta completa no dice «Listo» si el agente no está respondiendo solo', () => {
+  const s = status(Object.fromEntries(OBLIG.map((c) => [c, true])))
+  assert.equal(resumenAgente({ ...s, modo: 'automatic', sin_saldo: false }).estado, 'listo')
+  assert.equal(resumenAgente({ ...s, modo: 'manual' }).palabra, 'Manual')
+  assert.equal(resumenAgente({ ...s, modo: 'aprendiz' }).palabra, 'Aprendiz')
+  assert.equal(resumenAgente({ ...s, modo: 'manual', sin_saldo: true }).palabra, 'Sin saldo')
+})
+
+test('el código interno conserva las letras con tilde y la ñ', () => {
+  assert.equal(idDeNombre('Peñalolén Pisos'), 'penalolenpisos')
+  assert.equal(idDeNombre('  ¡! '), '')
+})
+
+test('el monto acepta puntos y signo, y distingue vacío de inválido', () => {
+  assert.equal(montoClp('$79.000'), 79000)
+  assert.equal(montoClp('0'), 0)
+  assert.equal(montoClp(' '), null)
+  assert.ok(Number.isNaN(montoClp('79 mil')))
 })

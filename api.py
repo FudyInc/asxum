@@ -31,7 +31,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Req
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictInt
 
 from zero._env import load_env, set_env
 
@@ -42,7 +42,8 @@ from zero.agents import build_agents
 from zero.config import (PLAN_WHATSAPP_CLIENTES, REGLAS_CLIENTES_CON_FLUJO, REGLAS_FLUJO_A_MEDIDA, REGLAS_PRESUPUESTO_GENERICAS,
                          REGLAS_CLIENTE_DEFAULT, REGLAS_CLIENTE_ETIQUETAS, LOGIN_LOCK_BASE_SECONDS, LOGIN_MAX_FAILS_PER_IP, LOGIN_MAX_FAILS_PER_PAIR,
                          LOGIN_MAX_FAILS_PER_USER, LOGIN_MAX_TRUSTED_IPS_PER_USER, LOGIN_TRUSTED_IP_SECONDS,
-                         LOGIN_MAX_TRACKED_KEYS, LOGIN_MAX_USERNAME_LEN, LOGIN_WINDOW_SECONDS, AGENCY_CLIENT_ID, CLIENT_DISPLAY_NAMES, CRM_OPEN_STAGES, CRM_STAGES,
+                         LOGIN_MAX_TRACKED_KEYS, LOGIN_MAX_USERNAME_LEN, LOGIN_WINDOW_SECONDS, AGENCY_CLIENT_ID, CLIENT_DISPLAY_NAMES,
+                         CLIENT_NAME_MAX_CHARS, CLIENT_PAGO_MENSUAL_MAX_CLP, CRM_OPEN_STAGES, CRM_STAGES,
                          MAX_CORRIDAS_RECORDADAS, LINEAR_TITLE_MAX_CHARS,
                          DEFAULT_INBOUND_CLIENT_ID, DEFAULT_INBOUND_WHATSAPP_NUMBER,
                          DEFAULT_VENDOR_ID, LEAD_ADS_MAX_FORMS, MAX_INBOUND_MESSAGE_CHARS,
@@ -56,8 +57,8 @@ from zero.icp import normalize_icp
 from zero.orchestrator import Zero
 from zero.backends import MotorCaido
 from zero.quotes import client_pricing, compute_quote, format_quote, normalize_pricing
-from zero import onboarding, onboarding_entrada, onboarding_sheets
-from zero.client_data import (client_data, default_quote_mode, effective_quote_mode,
+from zero import aprendiz, onboarding, onboarding_entrada, onboarding_sheets
+from zero.client_data import (client_data, default_quote_mode, effective_quote_mode, nombre_visible,
                               regla_default, reglas_validas)
 from zero import runs, tasks, telemetry, progress_log
 from zero.store import crm_status, estado_status, make_crm, make_memory
@@ -668,7 +669,8 @@ def clients(request: Request):
         ids = [c for c in ids if c in scope]
     # `labels` solo trae los clientes que el usuario ya puede ver; el dashboard
     # muestra el id tal cual cuando un cliente no tiene nombre propio.
-    labels = {c: CLIENT_DISPLAY_NAMES[c] for c in ids if c in CLIENT_DISPLAY_NAMES}
+    memory = make_memory(STATE_PATH)
+    labels = {c: n for c in ids if (n := nombre_visible(memory, c)) != c}
     return {"clients": ids, "labels": labels}
 
 
@@ -810,19 +812,20 @@ def public_waitlist(body: Waitlist, request: Request):
 
 def _accounts_and_mrr():
     """Cuentas (CRM + registradas sin leads todavía, ver _all_client_ids) con
-    su plan + MRR (suma de precios de lista). Único cálculo de "cuánto entra"
-    del sistema — /api/accounts y /api/finance lo comparten para que nunca
-    cuenten distinto. Un cliente recién registrado ya cuenta para el MRR
-    aunque no tenga leads aún — la suscripción empieza al asignar el plan,
-    no al primer lead."""
+    su plan + MRR. Único cálculo de "cuánto entra" del sistema — /api/accounts y
+    /api/finance lo comparten para que nunca cuenten distinto. El MRR suma solo el
+    pago mensual que se registró a mano por negocio: tener un plan asignado no es
+    pagar, y antes un negocio sin plan (o la propia agencia) sumaba $200.000."""
     memory = make_memory(STATE_PATH)
     out, mrr = [], 0
     for c in _all_client_ids():
-        tier = memory.clients.get(c, {}).get("tier") or "GROWTH"
-        price = TIERS.get(tier, {}).get("price_clp")
-        if price:
-            mrr += price
-        out.append({"client": c, "tier": tier, "price_clp": price,
+        ficha = memory.clients.get(c, {})
+        tier = ficha.get("tier")
+        pago = ficha.get("pago_mensual_clp") if c != AGENCY_CLIENT_ID else None
+        mrr += pago or 0
+        out.append({"client": c, "tier": tier, "price_clp": TIERS.get(tier, {}).get("price_clp"),
+                    "pago_mensual_clp": pago, "nombre_fijo": c in CLIENT_DISPLAY_NAMES,
+                    "agencia": c == AGENCY_CLIENT_ID,
                     "leads_per_mo": TIERS.get(tier, {}).get("leads_per_mo")})
     return out, mrr
 
@@ -874,16 +877,59 @@ def sheets_sync():
 
 class PlanChange(BaseModel):
     tier: str
+    nombre: Optional[str] = None   # solo al dar de alta desde Clientes
+
+
+class DatosNegocio(BaseModel):
+    nombre: Optional[str] = None
+    pago_mensual_clp: Optional[StrictInt] = None   # 0 = ya no paga
+
+
+def _nombre_negocio(texto: str) -> str:
+    """El nombre llega a presupuestos y al agente: una línea, sin caracteres de control."""
+    nombre = " ".join("".join(c if c.isprintable() else " " for c in texto).split())
+    if not nombre or len(nombre) > CLIENT_NAME_MAX_CHARS:
+        raise HTTPException(status_code=400,
+                            detail=f"El nombre debe tener entre 1 y {CLIENT_NAME_MAX_CHARS} letras.")
+    return nombre
 
 
 @app.post("/api/accounts/{client}/plan")
 def set_plan(client: str, body: PlanChange):
     if body.tier not in TIERS:
         raise HTTPException(status_code=400, detail=f"plan inválido: {body.tier}")
-    memory = make_memory(STATE_PATH)
-    memory.register_client(client, body.tier)
-    memory.save()
+    nombre = _nombre_negocio(body.nombre) if body.nombre is not None else None
+    with aprendiz.estado_lock:
+        memory = make_memory(STATE_PATH, fresh=True)
+        memory.register_client(client, body.tier)
+        if nombre and client not in CLIENT_DISPLAY_NAMES:
+            memory.clients[client]["nombre"] = nombre
+        memory.save()
     return {"client": client, "tier": body.tier, "price_clp": TIERS[body.tier].get("price_clp")}
+
+
+@app.post("/api/accounts/{client}/datos")
+def set_datos_negocio(client: str, body: DatosNegocio):
+    """Corrige el nombre visible y registra cuánto paga de verdad al mes. No cobra ni avisa."""
+    nombre = _nombre_negocio(body.nombre) if body.nombre is not None else None
+    if nombre and client in CLIENT_DISPLAY_NAMES and nombre != CLIENT_DISPLAY_NAMES[client]:
+        raise HTTPException(status_code=409, detail="El nombre de este negocio está fijo.")
+    pago = body.pago_mensual_clp
+    if pago is not None and not 0 <= pago <= CLIENT_PAGO_MENSUAL_MAX_CLP:
+        raise HTTPException(status_code=400, detail="El pago mensual no es válido.")
+    if client not in _all_client_ids():
+        raise HTTPException(status_code=404, detail=_CLIENT_NOT_FOUND)
+    with aprendiz.estado_lock:
+        memory = make_memory(STATE_PATH, fresh=True)
+        ficha = memory.clients.setdefault(client, {})
+        if nombre and client not in CLIENT_DISPLAY_NAMES:
+            ficha["nombre"] = nombre
+        if pago is not None:
+            ficha["pago_mensual_clp"] = pago
+            memory.log("pago_mensual_registrado", client=client, clp=pago)
+        memory.save()
+    return {"client": client, "nombre": nombre_visible(memory, client),
+            "pago_mensual_clp": ficha.get("pago_mensual_clp")}
 
 
 @app.get("/api/kpis")
@@ -2270,7 +2316,7 @@ class AttentionLinear(BaseModel):
 def _linear_issue_text(client: str, item: dict) -> tuple:
     """Título y descripción para Linear. Sin teléfonos, chats ni nombres de contactos."""
     from zero.linear import enmascarar
-    nombre = CLIENT_DISPLAY_NAMES.get(client, client)
+    nombre = nombre_visible(make_memory(STATE_PATH), client)
     pedido = enmascarar(" ".join(str(item.get("pregunta", "")).split()))
     titulo = f"[{nombre}] {pedido}"
     if len(titulo) > LINEAR_TITLE_MAX_CHARS:
@@ -2742,19 +2788,24 @@ def _exigir_motor_real(mode: str) -> None:
         "Revisa que Ollama esté arriba o configura una key."))
 
 
+def _tier_registrado(memory, client: str) -> Optional[str]:
+    tier = memory.clients.get(client, {}).get("tier")
+    return tier if tier in TIERS else None
+
+
 @app.post("/api/pipeline")
 def run_pipeline(req: RunRequest):
     agents, mode = _pipeline_agents(req.provider, source=_discovery_source())
     _exigir_motor_real(mode)
     crm = make_crm(CRM_PATH)
     memory = make_memory(STATE_PATH)
-    memory.register_client(req.client, req.tier)
+    tier = _tier_registrado(memory, req.client) or req.tier
     # El mejor cerebro disponible + discovery web real. Sin fallback silencioso a
     # mock: una entrega con leads inventados sería mentirle al cliente — si el
     # motor real falla a mitad de pipeline, el resultado lo dice ({"error": etapa}).
     zero = Zero(agents, memory=memory, crm=crm, outbox=make_outbox())
     try:
-        out = zero.run_pipeline(req.client, req.tier, req.query, count=req.count, icp=req.icp,
+        out = zero.run_pipeline(req.client, tier, req.query, count=req.count, icp=req.icp,
                                 auto_send=req.auto_send)
     except ValueError as e:   # e.g. unknown tier
         raise HTTPException(status_code=400, detail=str(e))
@@ -2792,9 +2843,11 @@ def start_pipeline(req: RunRequest, tareas: BackgroundTasks, request: Request):
         _require_client(request, req.client)
         if req.client not in _all_client_ids():
             raise HTTPException(status_code=404, detail=_CLIENT_NOT_FOUND)
-        tier = make_memory(STATE_PATH).clients.get(req.client, {}).get("tier")
-        if tier not in TIERS:
+        tier = _tier_registrado(make_memory(STATE_PATH), req.client)
+        if not tier:
             raise HTTPException(status_code=409, detail="el cliente no tiene un plan registrado")
+    else:   # el plan se cambia en Clientes: el del body solo vale para uno sin plan
+        tier = _tier_registrado(make_memory(STATE_PATH), req.client) or req.tier
     # La guardia va ANTES de crear la corrida: si no hay motor real, el usuario ve
     # el error al apretar el botón, no una corrida fantasma que falla en segundo plano.
     agents, mode = _pipeline_agents(req.provider, source=_discovery_source())
@@ -2804,8 +2857,6 @@ def start_pipeline(req: RunRequest, tareas: BackgroundTasks, request: Request):
     def correr():
         crm = make_crm(CRM_PATH)
         memory = make_memory(STATE_PATH)
-        if not scoped:
-            memory.register_client(req.client, tier)
         zero = Zero(agents, memory=memory, crm=crm, outbox=make_outbox())
 
         def avisar(**datos):
@@ -3092,7 +3143,7 @@ def pitch_generate(request: Request, body: PitchGen):
                  str((memory.get_client_icp(body.client) or {}).get("sells") or "").strip())
         if not offer:
             raise HTTPException(status_code=400, detail="Escribe qué ofrece el negocio para poder redactar el correo.")
-        seller = {"name": CLIENT_DISPLAY_NAMES.get(body.client, body.client), "offer": offer[:600]}
+        seller = {"name": nombre_visible(memory, body.client), "offer": offer[:600]}
     try:
         res, mode = _agent_op(lambda z: z.write_pitch({"name": body.name, "company": body.company},
                                                       body.notes or "", seller=seller), motor=_agents_panel)

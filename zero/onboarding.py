@@ -36,6 +36,7 @@ from .config import (ONBOARDING_CHECKLIST_REQUIRED, ONBOARDING_COLUMN_ALIASES, O
                      ONBOARDING_MAX_PREVIEWS_PER_CLIENT,
                      ONBOARDING_PREVIEW_TTL_S, ONBOARDING_REQUIRED_COLUMNS,
                      ONBOARDING_XLSX_MAX_EXPANDED_BYTES)
+from . import saldo
 from .client_data import client_data
 from .prueba_calidad import item_checklist as item_prueba_calidad
 from .whatsapp_web import bridge_request, has_client_bridge
@@ -732,4 +733,7 @@ def checklist(memory: Any, client: str, whatsapp_ok: bool) -> Dict[str, Any]:
     for item in items:
         item["obligatorio"] = item["clave"] in ONBOARDING_CHECKLIST_REQUIRED
     listo = all(i["ok"] for i in items if i["obligatorio"])
-    return {"client": client, "listo": listo, "items": items}
+    # Tener el alta completa no es estar respondiendo: el panel necesita las dos cosas.
+    return {"client": client, "listo": listo, "items": items,
+            "modo": memory.get_client_agent_profile(client).get("response_mode") or "automatic",
+            "sin_saldo": saldo.es_prepago(client) and saldo.estado(client)["disponibles"] <= 0}

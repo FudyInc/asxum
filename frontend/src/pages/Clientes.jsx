@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowRight, KeyRound, MessageCircle, Plus, Search, Wallet } from 'lucide-react'
+import { ArrowRight, KeyRound, MessageCircle, Pencil, Plus, Search, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { useDismiss } from '../hooks/useDismiss'
@@ -17,11 +17,11 @@ import { rise, fade, surface, stagger, overlay, dialog } from '../lib/motion'
 import { WorkspaceHero, WorkspaceSectionHeading } from '../components/WorkspaceHero'
 import { useClientLabel } from '../lib/clientLabels'
 import ClientLogo from '../components/ClientLogo'
-import { resumenAgente, textoPasos, mostrarBusqueda, filtrarClientes, rutaOnboarding } from '../lib/clientes-tarjeta'
+import { idDeNombre, montoClp, resumenAgente, textoPasos, mostrarBusqueda, filtrarClientes, rutaOnboarding } from '../lib/clientes-tarjeta'
 
 const clp = (n) => '$' + Math.round(n || 0).toLocaleString('es-CL')
 
-const COLOR_ESTADO = { listo: '#16a34a', falta: '#d97706', desconocido: '#8C929B' }
+const COLOR_ESTADO = { listo: '#16a34a', falta: '#d97706', pausa: '#d97706', aprendiz: '#8c6d3a', desconocido: '#8C929B' }
 
 export default function Clientes() {
   const clientLabel = useClientLabel()
@@ -33,6 +33,7 @@ export default function Clientes() {
   const [consulta, setConsulta] = useState('')
   const [cambio, setCambio] = useState(null)   // { client, desde, hasta }: plan por confirmar
   const [acceso, setAcceso] = useState(null)   // negocio cuyo acceso y saldo se administra
+  const [editando, setEditando] = useState(null)   // negocio cuyo nombre y pago se corrigen
   const veOnboarding = canSeePage('/clientes/:id/onboarding', role, !!role)
 
   const changePlan = async (client, tier) => {
@@ -66,7 +67,8 @@ export default function Clientes() {
   if (gate) return gate
   const { accounts, mrr_clp, plans } = data
   const visibles = filtrarClientes(accounts, consulta, clientLabel)
-  const plan = (tier) => `${plans[tier]?.segment || tier} (${plans[tier]?.price_clp ? clp(plans[tier].price_clp) + ' al mes' : 'precio a medida'})`
+  const conPago = accounts.filter((a) => a.pago_mensual_clp > 0).length
+  const plan = (tier) => !tier ? 'sin plan' : `${plans[tier]?.segment || tier} (${plans[tier]?.price_clp ? clp(plans[tier].price_clp) + ' al mes' : 'precio a medida'})`
   const abrir = (client, ruta) => { setClient(client); nav(ruta) }
 
   return (
@@ -75,7 +77,7 @@ export default function Clientes() {
         <WorkspaceHero eyebrow="Cartera de negocios" title="Clientes"
           description="El estado del agente de WhatsApp de cada negocio, y qué le falta para responder solo."
           icon={Wallet}
-          aside={{ label: 'Ingreso mensual', value: <span className="tabular-nums">$<CountUp value={mrr_clp} /></span>, detail: `${accounts.length} cliente${accounts.length !== 1 ? 's' : ''}` }}>
+          aside={{ label: 'Ingreso mensual', value: <span className="tabular-nums">$<CountUp value={mrr_clp} /></span>, detail: conPago ? `${conPago} negocio${conPago !== 1 ? 's' : ''} con pago registrado` : 'Sin pagos registrados' }}>
           <Button variant="accent" onClick={() => setCreating(true)}><Plus size={15} /> Nuevo cliente</Button>
         </WorkspaceHero>
       </motion.div>
@@ -106,6 +108,7 @@ export default function Clientes() {
             <motion.div key={a.client} variants={surface}>
               <ClienteCard cuenta={a} plans={plans} nombre={clientLabel(a.client)} veOnboarding={veOnboarding}
                 onPlan={(tier) => setCambio({ client: a.client, desde: a.tier, hasta: tier })} onAbrir={(ruta) => abrir(a.client, ruta)}
+                onEditar={() => setEditando(a)}
                 onAcceso={!role || role === 'admin' ? () => setAcceso(a.client) : null} />
             </motion.div>
           ))}
@@ -117,10 +120,16 @@ export default function Clientes() {
         <ConfirmDialog title={`¿Cambiar el plan de ${clientLabel(cambio.client)}?`} confirmLabel="Cambiar plan"
           onConfirm={() => changePlan(cambio.client, cambio.hasta)} onClose={() => setCambio(null)}>
           <p>Pasa de <b>{plan(cambio.desde)}</b> a <b>{plan(cambio.hasta)}</b>.</p>
-          <p>Cambia el ingreso mensual que muestra el panel y los leads incluidos. No le avisa al cliente ni le cobra,
-            y no toca el plan de su agente de WhatsApp.</p>
+          <p>Cambia los leads incluidos. No le avisa al cliente ni le cobra,
+            y no toca su pago mensual ni el plan de su agente de WhatsApp.</p>
         </ConfirmDialog>
       )}
+
+      {editando && <EditarNegocio cuenta={editando} nombre={clientLabel(editando.client)} onClose={() => setEditando(null)}
+        onGuardado={() => {
+          setEditando(null)
+          for (const k of ['accounts', 'clients', 'finance']) qc.invalidateQueries({ queryKey: [k] })
+        }} />}
 
       {acceso && <AccesoCliente client={acceso} onClose={() => setAcceso(null)} onAbrirConexiones={() => abrir(acceso, '/conectar')} />}
 
@@ -131,7 +140,7 @@ export default function Clientes() {
 
 /* Lo que importa para operar arriba (estado del agente, pasos del alta, WhatsApp);
    plan y leads abajo, en segundo plano. El checklist comparte caché con Onboarding. */
-function ClienteCard({ cuenta: a, plans, nombre, veOnboarding, onPlan, onAbrir, onAcceso }) {
+function ClienteCard({ cuenta: a, plans, nombre, veOnboarding, onPlan, onAbrir, onEditar, onAcceso }) {
   const statusQ = useQuery({
     queryKey: ['onboarding-status', a.client], queryFn: () => api.onboardingStatus(a.client),
     enabled: veOnboarding, retry: false,
@@ -146,6 +155,8 @@ function ClienteCard({ cuenta: a, plans, nombre, veOnboarding, onPlan, onAbrir, 
         <div className="flex min-w-0 items-center gap-3">
           <ClientLogo id={a.client} size={40} />
           <SectionTitle className="capitalize text-base min-w-0 truncate">{nombre}</SectionTitle>
+          <Button variant="ghost" size="icon" onClick={onEditar} aria-label={`Editar ${nombre}`} title="Editar nombre y pago"
+            className="size-8 shrink-0 text-zinc-500"><Pencil size={13} /></Button>
         </div>
         {cargando ? <Skeleton className="h-5 w-14" />
           : veOnboarding && <Badge color={COLOR_ESTADO[resumen.estado]} className="shrink-0">{resumen.palabra}</Badge>}
@@ -162,7 +173,7 @@ function ClienteCard({ cuenta: a, plans, nombre, veOnboarding, onPlan, onAbrir, 
             className="group block rounded-lg focus-ring">
             <div className="flex items-center justify-between text-xs text-zinc-500 group-hover:text-gold-deep">
               <span className="tabular-nums">{cargando ? 'Leyendo pasos…' : textoPasos(resumen)}</span>
-              <span className="inline-flex items-center gap-1 font-medium">{resumen.estado === 'listo' ? 'Ver alta' : 'Continuar alta'} <ArrowRight size={12} /></span>
+              <span className="inline-flex items-center gap-1 font-medium">{['falta', 'desconocido'].includes(resumen.estado) ? 'Continuar alta' : 'Ver alta'} <ArrowRight size={12} /></span>
             </div>
             <Progress value={pct} aria-hidden className="mt-1.5 h-1.5" />
           </Link>
@@ -181,10 +192,11 @@ function ClienteCard({ cuenta: a, plans, nombre, veOnboarding, onPlan, onAbrir, 
       <div className="mt-auto pt-5">
         <div className="border-t border-zinc-200 pt-4 space-y-2">
           <div className="flex items-center justify-between gap-3 text-xs text-zinc-500">
-            <span>{a.leads_per_mo ? `${a.leads_per_mo} leads/mes` : 'Leads a medida'}</span>
-            <span className="font-semibold text-gold-deep tabular-nums">{a.price_clp ? clp(a.price_clp) : 'Custom'}</span>
+            <span>{a.agencia ? 'Tu empresa' : 'Pago mensual'}</span>
+            <span className="font-semibold text-gold-deep tabular-nums">{a.agencia ? 'No suma' : a.pago_mensual_clp == null ? 'Sin registrar' : clp(a.pago_mensual_clp)}</span>
           </div>
-          <Select aria-label={`Plan de ${nombre}`} value={a.tier} onChange={(e) => onPlan(e.target.value)} className="w-full text-sm">
+          <Select aria-label={`Plan de ${nombre}`} value={a.tier || ''} onChange={(e) => onPlan(e.target.value)} className="w-full text-sm">
+            {!a.tier && <option value="" disabled>Sin plan de leads</option>}
             {Object.entries(plans).map(([k, v]) => (
               <option key={k} value={k}>{v.segment} · {v.price_clp ? clp(v.price_clp) : 'Custom'}</option>
             ))}
@@ -199,6 +211,54 @@ function ClienteCard({ cuenta: a, plans, nombre, veOnboarding, onPlan, onAbrir, 
   )
 }
 
+// Nombre visible y lo que paga de verdad cada mes: de aquí sale el ingreso mensual.
+export function EditarNegocio({ cuenta, nombre, onClose, onGuardado }) {
+  useDismiss(true, onClose)
+  const [name, setName] = useState(nombre)
+  const [pago, setPago] = useState(cuenta.pago_mensual_clp == null ? '' : String(cuenta.pago_mensual_clp))
+  const [busy, setBusy] = useState(false)
+  const monto = montoClp(pago)
+
+  const guardar = async () => {
+    if (busy || !name.trim() || Number.isNaN(monto)) return
+    const datos = {}
+    if (!cuenta.nombre_fijo && name.trim() !== nombre) datos.nombre = name.trim()
+    if (!cuenta.agencia && monto !== null && monto !== cuenta.pago_mensual_clp) datos.pago_mensual_clp = monto
+    if (!Object.keys(datos).length) { onClose(); return }
+    setBusy(true)
+    try {
+      await api.guardarNegocio(cuenta.client, datos)
+      toast.success('Negocio actualizado')
+      onGuardado()
+    } catch (e) {
+      toast.error('No se pudo guardar: ' + e.message)
+      setBusy(false)
+    }
+  }
+
+  return createPortal(
+    <motion.div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" {...overlay} onClick={onClose}>
+      <motion.form role="dialog" aria-modal="true" aria-label={`Editar ${nombre}`} className="neu-ground neu-overlay rounded-panel max-w-sm w-full p-6"
+        {...dialog} onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); guardar() }}>
+        <div className="text-lg font-bold">Editar negocio</div>
+        <label htmlFor="negocio-nombre" className="block text-xs text-zinc-500 mb-1 mt-4">Nombre</label>
+        <Input id="negocio-nombre" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} disabled={cuenta.nombre_fijo} />
+        <p className="text-xs text-zinc-500 mt-1">{cuenta.nombre_fijo ? 'El nombre de este negocio está fijo.' : 'Así aparece en el panel y en sus presupuestos.'}</p>
+        {!cuenta.agencia && <>
+          <label htmlFor="negocio-pago" className="block text-xs text-zinc-500 mb-1 mt-4">Cuánto te paga al mes (CLP)</label>
+          <Input id="negocio-pago" inputMode="numeric" value={pago} onChange={(e) => setPago(e.target.value)} placeholder="79.000" />
+          <p className={`text-xs mt-1 ${Number.isNaN(monto) ? 'text-rose-600' : 'text-zinc-500'}`}>
+            {Number.isNaN(monto) ? 'Escribe solo el monto, por ejemplo 79.000.' : 'Suma en Ingreso mensual y en Finanzas. Pon 0 si dejó de pagar. No le cobra ni le avisa.'}
+          </p>
+        </>}
+        <div className="flex justify-end gap-2 mt-5">
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancelar</Button>
+          <Button type="submit" variant="accent" disabled={busy || !name.trim() || Number.isNaN(monto)}>{busy ? 'Guardando…' : 'Guardar'}</Button>
+        </div>
+      </motion.form>
+    </motion.div>, document.body)
+}
+
 // Punto de entrada real de "dar de alta" un cliente — antes solo aparecía
 // si ya le habías corrido una búsqueda de leads. El id se deriva igual que
 // vendors/functions en el backend (api.py: alfanumérico en minúsculas), acá
@@ -208,15 +268,15 @@ export function NewClientModal({ plans, existingClients = [], onClose, onCreated
   const [name, setName] = useState('')
   const [tier, setTier] = useState(Object.keys(plans)[0] || 'GROWTH')
   const [busy, setBusy] = useState(false)
-  const id = name.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+  const id = idDeNombre(name)
   const alreadyExists = existingClients.includes(id)
 
   const create = async () => {
     if (!id || alreadyExists || busy) return
     setBusy(true)
     try {
-      await api.setPlan(id, tier)
-      toast.success(`${id} creado`)
+      await api.setPlan(id, tier, name.trim())
+      toast.success(`${name.trim()} creado`)
       onCreated(id)
     } catch (e) {
       toast.error('No se pudo crear: ' + e.message)
@@ -241,11 +301,11 @@ export function NewClientModal({ plans, existingClients = [], onClose, onCreated
           <div className="text-xs text-zinc-400 mt-0.5 mb-4">Elige un nombre y un plan. Después podrás completar la ficha del negocio.</div>
 
           <label className="block text-[11px] text-zinc-400 mb-1">Nombre del negocio</label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: Mar Austral" autoFocus
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: Mar Austral" maxLength={80} autoFocus
             onKeyDown={(e) => e.key === 'Enter' && create()} />
           <div className="text-[11px] text-zinc-400 mt-1">
             {alreadyExists ? <span className="text-rose-600">Este negocio ya existe. Elige otro nombre.</span>
-              : id ? <>Se guardará como <code className="text-gold-deep font-medium">{id}</code></> : 'Escribe un nombre — se convierte en el id del cliente'}
+              : id ? <>Se verá tal como lo escribes. Código interno: <code className="text-gold-deep font-medium">{id}</code></> : 'Es el nombre que verán los compradores en los presupuestos'}
           </div>
 
           <label className="block text-[11px] text-zinc-400 mb-1 mt-4">Plan</label>

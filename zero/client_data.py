@@ -23,6 +23,13 @@ log = logging.getLogger("zero.client_data")
 _STOCK_MARK = " Stock: "
 
 
+def nombre_visible(memory: Any, client_id: str) -> str:
+    """El nombre del negocio: el fijado en config, el que se escribió en Clientes, o el id."""
+    cid = client_id or ""
+    guardado = (getattr(memory, "clients", None) or {}).get(cid) or {}
+    return CLIENT_DISPLAY_NAMES.get(cid) or guardado.get("nombre") or cid
+
+
 def default_quote_mode(client_id: str) -> str:
     """Modo de cotización de un cliente sin `quote_mode` guardado. PoolEdge nunca da precio
     suelto («precios» pasa a «manual»); `QUOTE_MODE_POR_CLIENTE` fija excepciones."""
@@ -172,7 +179,7 @@ class MemoryClientData:
             "quote_review_required": cid in QUOTE_REVIEW_REQUIRED_CLIENT_IDS,
             "silent_review": cid in WHATSAPP_SILENT_REVIEW_CLIENTS,
             "owner_phone_handoff": config.owner_phone_handoff_enabled(cid),
-            "display_name": CLIENT_DISPLAY_NAMES.get(cid, cid),
+            "display_name": nombre_visible(self.memory, cid),
             "onboarding_locked": cid in ONBOARDING_LOCKED_CLIENTS,
             "review_group_env": f"{cid.upper()}_REVIEW_GROUP_ID",
         }

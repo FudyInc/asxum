@@ -541,6 +541,10 @@ QUOTE_REVIEW_REQUIRED_CLIENT_IDS = frozenset({"losetaschile"})
 # Nombre que el dashboard muestra para un cliente cuando no coincide con su id.
 # Solo es un rótulo: el id (`losetaschile`) sigue siendo la llave de los datos,
 # del CRM y de la configuración.
+# Nombre visible de un negocio escrito en Clientes: largo máximo.
+CLIENT_NAME_MAX_CHARS = 80
+# Tope de cordura del pago mensual registrado a mano (CLP): ataja un cero de más.
+CLIENT_PAGO_MENSUAL_MAX_CLP = 20_000_000
 CLIENT_DISPLAY_NAMES = {"zeroai": "ASXUM", "losetaschile": "Pooledge"}
 
 # Pedidos del agente de WhatsApp que el equipo manda a mano al backlog de Linear.
@@ -1439,7 +1443,7 @@ ACTIVE_MARKET_PHONE_COUNTRY_CODE = "56"   # sin '+', para comparar dígitos
 
 # --- Client tiers ------------------------------------------------------------
 # leads_per_mo = None means "custom / negotiated".
-# price_clp = lo que el cliente paga por mes (el MRR de la agencia). ENTERPRISE = custom.
+# price_clp = precio de lista mensual (el ingreso real se registra por negocio en Clientes). ENTERPRISE = custom.
 TIERS = {
     "STARTER": {
         "segment": "Básico",
